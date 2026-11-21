@@ -1245,3 +1245,99 @@ def get_ticket(conn, path_hash_):
 def claim_group(conn, repo_id, subject, predicate) -> list:
     """Every claim sharing (repo_id, subject, predicate), ordered by claim_id."""
     return sorted((_claim(r) for r in conn.execute(QUERIES["Q9"], (repo_id, subject, predicate))), key=lambda c: c.claim_id)
+
+
+# ---------------------------------------------------------------- integrity self-check
+
+@dataclass(frozen=True)
+class Finding:
+    kind: str
+    table: str | None
+    row_id: str | None
+    detail: str
+
+
+@dataclass(frozen=True)
+class IntegrityReport:
+    ok: bool
+    findings: tuple
+
+
+def verify_integrity(conn, *, deep: bool = False) -> IntegrityReport:
+    """Report out-of-band changes. Detects, does not prevent. Read-only: no write lock, no write.
+
+    Not detected: deletion of the chain's tail together with the rows it sealed; a writer who
+    recomputes every later digest (there is no secret); edits to dockets or tickets; columns
+    added by a later migration that did not extend SEALED_COLUMNS.
+    """
+    found: list = []
+    add = lambda kind, table, row_id, detail: found.append(Finding(kind, table, row_id, detail))
+    conn.execute("BEGIN")  # deferred: one read snapshot, no write lock
+    try:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        expected = _fresh_fingerprint([m for m in MIGRATIONS if m.version <= version])
+        actual = schema_fingerprint(conn)
+        for part in ("triggers", "indexes", "tables"):
+            for name in sorted(set(expected[part]) | set(actual[part])):
+                if expected[part].get(name) != actual[part].get(name):
+                    add("SCHEMA_DRIFT", None, name, f"{part[:-1]} {name} differs from a fresh build at version {version}")
+        have_tables = set(actual["tables"])
+        sealed_ids: dict = {t: set() for t in SEALED_COLUMNS}
+        if "ledger_seals" in have_tables:
+            prev_digest, prev_ok, expect_seq = GENESIS_DIGEST, True, 1
+            for s in conn.execute("SELECT seq, tbl, row_id, digest FROM ledger_seals ORDER BY seq").fetchall():
+                if s["seq"] != expect_seq:
+                    add("CHAIN_BREAK", "ledger_seals", str(s["seq"]), f"sequence jumps from {expect_seq - 1} to {s['seq']}")
+                    prev_ok = False
+                expect_seq = s["seq"] + 1
+                table = s["tbl"]
+                if table not in SEALED_COLUMNS or table not in have_tables:
+                    add("CHAIN_BREAK", table, s["row_id"], "seal names an unknown table")
+                    prev_digest, prev_ok = s["digest"], False
+                    continue
+                sealed_ids[table].add(s["row_id"])
+                row = conn.execute(SEAL_SELECT[table], (s["row_id"],)).fetchone()
+                if row is None:
+                    add("ROW_MISSING", table, s["row_id"], "a sealed row is gone")
+                    prev_digest, prev_ok = s["digest"], False
+                    continue
+                if chain_digest(prev_digest, table, canonical_row(table, row)) != s["digest"]:
+                    if prev_ok:
+                        add("ROW_DIGEST_MISMATCH", table, s["row_id"], "row or seal differs from what was sealed")
+                    else:
+                        add("CHAIN_BREAK", table, s["row_id"], "link to the previous seal is broken")
+                    prev_ok = False
+                else:
+                    prev_ok = True
+                prev_digest = s["digest"]
+        for table, pk in SEAL_PK.items():
+            if table not in have_tables:
+                continue
+            for r in conn.execute(f"SELECT {pk} FROM {table}"):
+                if r[0] not in sealed_ids[table]:
+                    add("UNSEALED_ROW", table, r[0], "row has no seal")
+        if {"claims", "dockets", "anchors", "checks"} <= have_tables:
+            for r in conn.execute("SELECT c.claim_id FROM claims c LEFT JOIN dockets d ON d.claim_id = c.claim_id "
+                                  "WHERE d.claim_id IS NULL"):
+                add("INVARIANT_VIOLATION", "dockets", r[0], "claim has no docket row")
+            for r in conn.execute("SELECT claim_id FROM dockets WHERE state = 'QUARANTINED' AND check_id IS NOT NULL"):
+                add("INVARIANT_VIOLATION", "dockets", r[0], "QUARANTINED docket references a check")
+            kinds = _sql_list(RESOLVABLE_KINDS)
+            for r in conn.execute(f"SELECT DISTINCT k.claim_id FROM checks k WHERE NOT EXISTS (SELECT 1 FROM anchors a "
+                                  f"WHERE a.claim_id = k.claim_id AND a.kind IN ({kinds}))"):
+                add("INVARIANT_VIOLATION", "checks", r[0], "claim without a resolvable anchor has a check")
+        if deep:
+            for r in conn.execute("PRAGMA integrity_check"):
+                if r[0] != "ok":
+                    add("STORAGE", None, None, r[0])
+            for r in conn.execute("PRAGMA foreign_key_check"):
+                add("FOREIGN_KEY", r[0], str(r[1]), f"references missing {r[2]}")
+            if {"claims", "anchors", "checks", "dockets"} <= have_tables:
+                want = {r.claim_id: r for r in project_dockets(*_all_projection_inputs(conn))}
+                have = {r.claim_id: r for r in current_dockets(conn)}
+                for cid in sorted(set(want) | set(have)):
+                    if want.get(cid) != have.get(cid):
+                        add("DOCKET_DRIFT", "dockets", cid, f"stored {have.get(cid)} differs from projected {want.get(cid)}")
+    finally:
+        conn.execute("COMMIT")
+    return IntegrityReport(not found, tuple(found))

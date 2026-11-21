@@ -34,7 +34,7 @@ The tests use a local helper, `tests/gitrepo.py`, that builds throwaway reposito
   - Tests: `tests/test_ts_record_rebuild.py` (R11, R12, R17; property 3 live against rebuilt over generated histories).
   - Requirements: R10.11, R11, R12, R17.
 
-- [ ] 7. Integrity self-check, concurrency, query plans
+- [x] 7. Integrity self-check, concurrency, query plans
   - Seals on every sealed insert, `verify_integrity` (design 8), the schema fingerprint.
   - Tests: `tests/test_ts_integrity.py` (R16, store property S7), `tests/test_ts_concurrency.py` (R13, two spawned processes, `StoreBusy`), `tests/test_ts_plans.py` (R14, Q1 to Q17).
   - Requirements: R13, R14, R16.
