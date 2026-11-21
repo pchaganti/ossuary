@@ -34,6 +34,7 @@ Requirements that were tempting to write here and belong elsewhere. They are lis
 - **Admissible**: base state is `VALID`.
 - **Group**: all claims sharing `(repo_id, subject, predicate)`.
 - **Latest check**: for a claim, the `checks` row with the greatest `check_id`.
+- **Speaking check**: the check the docket reflects. The latest check fixes the HEAD; among the claim's checks at that HEAD a deep one (`reran_tests` 1) is preferred, and recency (`check_id`) breaks ties within the same depth only.
 - **Sealed claim**: a claim that has a `dockets` row. Its anchors can no longer be added to.
 - **Honest path**: any call through `trace_store.py`. **Out-of-band**: any other writer of the file.
 
@@ -183,16 +184,18 @@ Acceptance criteria:
 
 1. WHEN a `dockets` row is inserted with one of the eight states `VALID`, `UNVERIFIABLE`, `STALE`, `REFUTED`, `CONTRADICTED`, `SUPERSEDED`, `GONE`, `QUARANTINED` THEN the system SHALL accept it. WHEN it is inserted with any other value THEN the system SHALL reject it with a `CHECK` failure.
 2. WHEN `project_dockets(claims, checks)` is called THEN the system SHALL read no clock, file, database or random source. Calling it on any permutation of the same inputs SHALL return the same list.
-3. WHEN the base state of a claim is computed THEN the system SHALL apply this order and stop at the first rule that holds: no anchor of kind `path_blob`, `symbol_span` or `test_node` gives `QUARANTINED`; a claim with `supersedes` equal to this claim's id exists gives `SUPERSEDED`; no check gives `UNVERIFIABLE`; otherwise the latest check's outcome. *(property 9, lifecycle precedence; Hypothesis over random lifecycle by random check sequences, including empty histories)*
+3. WHEN the base state of a claim is computed THEN the system SHALL apply this order and stop at the first rule that holds: no anchor of kind `path_blob`, `symbol_span` or `test_node` gives `QUARANTINED`; a claim with `supersedes` equal to this claim's id exists gives `SUPERSEDED`; no check gives `UNVERIFIABLE`; otherwise the speaking check's outcome. *(property 9, lifecycle precedence; Hypothesis over random lifecycle by random check sequences, including empty histories)*
 4. WHEN a claim has no check THEN its docket SHALL have state `UNVERIFIABLE` (never `VALID`), `check_id` NULL, and `since` equal to `written_at`.
-5. WHEN the latest check of a claim has outcome `UNVERIFIABLE` THEN its docket state SHALL be `UNVERIFIABLE` and SHALL NOT be `STALE`.
-6. WHEN a docket has a `check_id` THEN `since` SHALL equal that check's `checked_at`. The docket `check_id` is the latest check, whatever the state. A `QUARANTINED` docket always has `check_id` NULL and `since = written_at`.
+5. WHEN the speaking check of a claim has outcome `UNVERIFIABLE` THEN its docket state SHALL be `UNVERIFIABLE` and SHALL NOT be `STALE`.
+6. WHEN a docket has a `check_id` THEN `since` SHALL equal that check's `checked_at`. The docket `check_id` is the speaking check, whatever the state. A `QUARANTINED` docket always has `check_id` NULL and `since = written_at`.
 7. WHEN two or more admissible claims in one group have at least two distinct stored `object` values THEN every admissible claim in that group SHALL have state `CONTRADICTED`. The comparison uses the stored columns with exact string equality and never `claim_text`. *(property 8, contradiction symmetry)*
-8. WHEN the same inputs are presented in any insertion order, or the checks were made in any order that yields the same latest checks THEN the contradiction result SHALL be the same.
+8. WHEN the same inputs are presented in any insertion order, or the checks were made in any order that yields the same speaking checks THEN the contradiction result SHALL be the same.
 9. WHEN a claim in a contradicting group stops being admissible (a newer check makes it `STALE`, it is superseded) THEN the remaining claims SHALL be re-projected and SHALL return to `VALID` if no second distinct object remains admissible.
 10. WHEN any write changes a claim's check, successor or existence THEN the system SHALL refresh, in the same transaction, the dockets of every claim in the group of that claim and in the group of its `supersedes` target, and no others.
 11. WHEN a refresh has run THEN the resulting `dockets` rows SHALL equal what `rebuild_dockets` would produce. *(property 3, replay determinism, live against rebuilt)*
-12. WHEN the projection is given only each claim's latest check instead of the full history THEN it SHALL return the same result. *(store property S4, history irrelevance)*
+12. WHEN the projection is given only each claim's checks at its latest HEAD instead of the full history THEN it SHALL return the same result. *(store property S4, history irrelevance)*
+13. WHEN a plain check is appended at a HEAD that already has a deep check for the claim THEN the deep check SHALL remain the speaking check, so the docket keeps its state, `check_id` and `since`. Every reader of `dockets` (recall, the UI badge, the sweep) then sees the deepest knowledge at that HEAD. *(`tests/test_ts_checks.py`, `tests/test_ts_projection.py`)*
+14. WHEN `rebuild_dockets` runs over a store whose docket rows were written under the latest-check rule THEN it SHALL rewrite them by the speaking-check rule, and `verify_integrity(deep=True)` SHALL report the old rows as `DOCKET_DRIFT` before the rebuild and nothing after.
 
 ### R11. `rebuild_dockets`
 
@@ -206,7 +209,7 @@ Acceptance criteria:
 4. The canonical serialisation SHALL be: rows ordered by `claim_id`; each row a JSON object with keys `claim_id`, `state`, `since`, `check_id` in that sorted order, with `null` for a NULL, separators `,` and `:`, `ensure_ascii=False`; rows joined by `\n` with one trailing `\n`; encoded as UTF-8. The test compares these bytes. It does not compare database file bytes.
 5. WHEN `dockets` has been emptied or edited by hand THEN `rebuild_dockets` SHALL restore the projected rows.
 6. WHEN the rebuild transaction fails THEN the previous `dockets` rows SHALL remain.
-7. The system SHALL use each claim's latest check and SHALL NOT replay the full check history (see R10.12).
+7. The system SHALL use each claim's speaking check and SHALL NOT replay the full check history (see R10.12).
 
 ### R12. `record_claim` performs one check before answering
 
@@ -303,7 +306,7 @@ Properties 3, 4, 8 and 9 are numbered as in the dossier (section 9). Properties 
 | S1, ULID order | Identifiers sort by time, strictly within one process | R4.2 to R4.5 |
 | S2, atomic write | A fault at any statement leaves no row | R7.2 |
 | S3, check idempotence | Repeating an identity returns the first row and changes nothing | R9.2 |
-| S4, history irrelevance | Projection from latest checks equals projection from full history | R10.12 |
+| S4, history irrelevance | Projection from each claim's checks at its latest HEAD equals projection from full history | R10.12 |
 | S5, path normalisation | Idempotent, and accepted paths never escape the root | R6.1 |
 | S6, ticket singularity | One row per path hash after any number of upserts | R15.3 |
 | S7, seal chain | An honest history always verifies | R16.2 |

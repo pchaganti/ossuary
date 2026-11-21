@@ -15,8 +15,8 @@ def claim(i, obj="A", subject="S", kinds=RES, supersedes=None, repo="r"):
     return C(f"c{i:02d}", repo, subject, "uses", obj, f"2026-01-01T00:00:{i:02d}.000Z", supersedes, tuple(kinds))
 
 
-def check(n, i, outcome):
-    return K(f"k{n:03d}", f"c{i:02d}", f"2026-02-01T00:00:{n % 60:02d}.000Z", outcome)
+def check(n, i, outcome, head="h1", deep=0):
+    return K(f"k{n:03d}", f"c{i:02d}", f"2026-02-01T00:00:{n % 60:02d}.000Z", outcome, head, deep)
 
 
 def states(claims, checks):
@@ -121,8 +121,9 @@ def histories(draw, with_checks=True):
         claims.append(claim(i, draw(st.sampled_from("AB")), draw(st.sampled_from(["S", "T"])), kinds, sup))
     checks = []
     if n and with_checks:
-        picks = draw(st.lists(st.tuples(st.integers(0, n - 1), st.sampled_from(ts.CHECK_OUTCOMES)), max_size=14))
-        checks = [check(k, i, o) for k, (i, o) in enumerate(picks)]
+        picks = draw(st.lists(st.tuples(st.integers(0, n - 1), st.sampled_from(ts.CHECK_OUTCOMES),
+                                        st.sampled_from(["h1", "h2"]), st.integers(0, 1)), max_size=14))
+        checks = [check(k, i, o, h, d) for k, (i, o, h, d) in enumerate(picks)]
     return claims, checks
 
 
@@ -153,13 +154,38 @@ def test_projection_ignores_input_order(h, rnd):
 
 
 @given(histories())
-def test_s4_latest_checks_alone_give_the_same_projection(h):
+def test_s4_checks_at_each_claims_latest_head_give_the_same_projection(h):
     claims, checks = h
     latest = {}
     for c in checks:
         if c.claim_id not in latest or c.check_id > latest[c.claim_id].check_id:
             latest[c.claim_id] = c
-    assert project_dockets(claims, list(latest.values())) == project_dockets(claims, checks)
+    at_latest_head = [c for c in checks if c.head_at_check == latest[c.claim_id].head_at_check]
+    assert project_dockets(claims, at_latest_head) == project_dockets(claims, checks)
+
+
+@given(histories())
+def test_the_speaking_check_is_the_deepest_at_the_latest_head(h):
+    claims, checks = h
+    speak = ts.speaking_checks(checks)
+    for cid, chosen in speak.items():
+        mine = [c for c in checks if c.claim_id == cid]
+        newest = max(mine, key=lambda c: c.check_id)
+        same_head = [c for c in mine if c.head_at_check == newest.head_at_check]
+        assert chosen.head_at_check == newest.head_at_check
+        assert chosen == max(same_head, key=lambda c: (c.reran_tests, c.check_id))
+
+
+def test_a_plain_check_after_a_deep_one_at_the_same_head_does_not_speak():
+    deep, plain = check(1, 1, "REFUTED", "h1", 1), check(2, 1, "VALID", "h1", 0)
+    (row,) = project_dockets([claim(1)], [deep, plain])
+    assert (row.state, row.check_id, row.since) == ("REFUTED", deep.check_id, deep.checked_at)
+
+
+def test_recency_breaks_ties_within_one_depth_and_a_new_head_resets_the_choice():
+    assert states([claim(1)], [check(1, 1, "STALE", "h1", 0), check(2, 1, "VALID", "h1", 0)]) == {"c01": "VALID"}
+    assert states([claim(1)], [check(1, 1, "REFUTED", "h1", 1), check(2, 1, "VALID", "h1", 1)]) == {"c01": "VALID"}
+    assert states([claim(1)], [check(1, 1, "REFUTED", "h1", 1), check(2, 1, "VALID", "h2", 0)]) == {"c01": "VALID"}
 
 
 @given(st.sampled_from(["A", "B"]), st.sampled_from(["VALID", "STALE", "REFUTED"]), st.booleans(), st.booleans())

@@ -69,6 +69,30 @@ def test_a_different_mode_or_head_appends(conn):
     assert docket(conn, cid)["state"] == "STALE"
 
 
+def test_a_plain_check_appended_after_a_deep_one_leaves_the_deep_one_speaking(conn):
+    cid = make(conn)
+    with ts.write_txn(conn) as tx:
+        deep, _ = tx.insert_check(cid, head_at_check=H1, outcome="REFUTED", reran_tests=True)
+    with ts.write_txn(conn) as tx:
+        plain, created = tx.insert_check(cid, head_at_check=H1, outcome="VALID")
+    d = docket(conn, cid)
+    assert created and ts.get_latest_check(conn, cid) == plain
+    assert (d["state"], d["check_id"], d["since"]) == ("REFUTED", deep.check_id, deep.checked_at)
+
+
+def test_rebuild_heals_a_docket_row_written_under_the_old_rule(conn):
+    cid = make(conn)
+    with ts.write_txn(conn) as tx:
+        deep, _ = tx.insert_check(cid, head_at_check=H1, outcome="REFUTED", reran_tests=True)
+        plain, _ = tx.insert_check(cid, head_at_check=H1, outcome="VALID")
+    conn.execute("UPDATE dockets SET state = 'VALID', check_id = ?, since = ? WHERE claim_id = ?",
+                 (plain.check_id, plain.checked_at, cid))          # what the latest-check rule wrote
+    assert not ts.verify_integrity(conn, deep=True).ok
+    ts.rebuild_dockets(conn)
+    assert (docket(conn, cid)["state"], docket(conn, cid)["check_id"]) == ("REFUTED", deep.check_id)
+    assert ts.verify_integrity(conn, deep=True).ok
+
+
 @given(st.sampled_from(["CONTRADICTED", "SUPERSEDED", "QUARANTINED", "valid", "", "MAYBE"]))
 def test_only_the_five_outcomes_are_accepted(tmp_path_factory, outcome):
     c = ts.open_store(tmp_path_factory.mktemp("o") / "d")

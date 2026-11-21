@@ -42,17 +42,29 @@ def tickets(conn):
     return conn.execute("SELECT count(*) FROM tickets").fetchone()[0]
 
 
-def test_a_plain_check_on_top_of_a_deep_refuted_one_is_not_served_as_valid(world):
-    """The defect: deep REFUTED at HEAD, then a plain check at the same HEAD makes the docket read VALID."""
+def test_a_plain_check_on_top_of_a_deep_refuted_one_leaves_every_reader_on_refuted(world):
+    """The defect: deep REFUTED at HEAD, then a plain check at the same HEAD. The deep check keeps speaking."""
     conn, repo, cid = world
     repo.commit({TEST: FAILING}, message="Break the test")
     assert v.check_claim(conn, repo.path, cid, rerun_tests=True, pytest_runner=refuting).outcome is v.Outcome.REFUTED
     plain = v.check_claim(conn, repo.path, cid)                 # what a plain validate_claim at the same HEAD does
-    assert plain.created and ts.get_docket(conn, cid).state == "VALID"
+    assert plain.created and ts.get_docket(conn, cid).state == "REFUTED"     # the docket, as the UI and sweep read it
     j = recall(conn, repo)
-    assert j["current"] == [] and tickets(conn) == 0
-    assert j["completeness"]["unvalidated"] == [{"claim_id": cid, "error": "DOCKET_NOT_DEEPEST"}]
-    assert not rc.gate_decision(conn, repo.path, "src/pay.py", repo.head()).allow
+    assert [(h["claim_id"], h["state"]) for h in j["history"]] == [(cid, "REFUTED")] and j["current"] == []
+    assert tickets(conn) == 0 and not rc.gate_decision(conn, repo.path, "src/pay.py", repo.head()).allow
+
+
+def test_the_guard_refuses_a_docket_row_written_before_the_rebuild(world):
+    conn, repo, cid = world
+    repo.commit({TEST: FAILING}, message="Break the test")
+    v.check_claim(conn, repo.path, cid, rerun_tests=True, pytest_runner=refuting)
+    plain = v.check_claim(conn, repo.path, cid).record
+    conn.execute("UPDATE dockets SET state = 'VALID', check_id = ?, since = ? WHERE claim_id = ?",
+                 (plain.check_id, plain.checked_at, cid))          # the row the latest-check rule used to write
+    j = recall(conn, repo)
+    assert j["current"] == [] and j["completeness"]["unvalidated"] == [{"claim_id": cid, "error": "DOCKET_NOT_DEEPEST"}]
+    ts.rebuild_dockets(conn)
+    assert [h["state"] for h in recall(conn, repo)["history"]] == ["REFUTED"]
 
 
 def test_a_plain_check_does_not_vouch_for_a_test_file_changed_since_the_recorded_commit(world):

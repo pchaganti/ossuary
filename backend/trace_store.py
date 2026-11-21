@@ -542,6 +542,8 @@ class ProjectionCheck:
     claim_id: str
     checked_at: str
     outcome: str
+    head_at_check: str | None = None
+    reran_tests: int = 0
 
 
 @dataclass(frozen=True)
@@ -552,17 +554,31 @@ class DocketRow:
     check_id: str | None
 
 
-def project_dockets(claims: Sequence[ProjectionClaim], checks: Sequence[ProjectionCheck]) -> list:
-    """Pure: the docket of every claim, from claims (with anchor kinds) and checks.
-
-    Precedence: QUARANTINED > SUPERSEDED > CONTRADICTED > the latest check's outcome.
-    CONTRADICTED applies only among claims whose base state is VALID.
-    """
+def speaking_checks(checks: Sequence[ProjectionCheck]) -> dict:
+    """The check that speaks for each claim. The latest check (greatest check_id) fixes the HEAD; among the checks
+    at that HEAD a deep one (reran_tests=1) is preferred, and recency breaks ties within the same depth only."""
     latest: dict = {}
     for c in checks:
         cur = latest.get(c.claim_id)
         if cur is None or c.check_id > cur.check_id:
             latest[c.claim_id] = c
+    speak: dict = {}
+    for c in checks:
+        if c.head_at_check != latest[c.claim_id].head_at_check:
+            continue
+        cur = speak.get(c.claim_id)
+        if cur is None or (c.reran_tests, c.check_id) > (cur.reran_tests, cur.check_id):
+            speak[c.claim_id] = c
+    return speak
+
+
+def project_dockets(claims: Sequence[ProjectionClaim], checks: Sequence[ProjectionCheck]) -> list:
+    """Pure: the docket of every claim, from claims (with anchor kinds) and checks.
+
+    Precedence: QUARANTINED > SUPERSEDED > CONTRADICTED > the speaking check's outcome (see speaking_checks).
+    CONTRADICTED applies only among claims whose base state is VALID.
+    """
+    latest = speaking_checks(checks)
     successors = {c.supersedes for c in claims if c.supersedes}
     base: dict = {}
     for c in claims:
@@ -975,6 +991,10 @@ def _projection_claim(conn, row) -> ProjectionClaim:
                            row["written_at"], row["supersedes"], kinds)
 
 
+def _projection_check(r) -> ProjectionCheck:
+    return ProjectionCheck(r["check_id"], r["claim_id"], r["checked_at"], r["outcome"], r["head_at_check"], r["reran_tests"])
+
+
 def _refresh(tx: WriteTx, claim_ids) -> None:
     """Recompute the dockets of the groups a write touched (design 6.4): the group of each claim and of its predecessor."""
     conn = tx.conn
@@ -996,10 +1016,14 @@ def _refresh(tx: WriteTx, claim_ids) -> None:
                 pool[s["claim_id"]] = conn.execute(QUERIES["Q1"], (s["claim_id"],)).fetchone()
     claims = [_projection_claim(conn, r) for r in pool.values()]
     checks = []
-    for cid in pool:
+    for cid in pool:   # the latest check fixes the HEAD; a deep check at that HEAD, if any, is the other candidate
         r = conn.execute(QUERIES["Q3"], (cid,)).fetchone()
-        if r is not None:
-            checks.append(ProjectionCheck(r["check_id"], r["claim_id"], r["checked_at"], r["outcome"]))
+        if r is None:
+            continue
+        checks.append(_projection_check(r))
+        deep = conn.execute(QUERIES["Q5"], (cid, r["head_at_check"], 1)).fetchone()
+        if deep is not None and deep["check_id"] != r["check_id"]:
+            checks.append(_projection_check(deep))
     for row in project_dockets(claims, checks):
         if row.claim_id in members:
             conn.execute("INSERT INTO dockets(claim_id, state, since, check_id) VALUES (?,?,?,?) "
@@ -1128,8 +1152,8 @@ def _all_projection_inputs(conn):
     claims = [ProjectionClaim(r["claim_id"], r["repo_id"], r["subject"], r["predicate"], r["object"], r["written_at"],
                               r["supersedes"], tuple(sorted(kinds.get(r["claim_id"], ()))))
               for r in conn.execute("SELECT claim_id, repo_id, subject, predicate, object, written_at, supersedes FROM claims")]
-    checks = [ProjectionCheck(r["check_id"], r["claim_id"], r["checked_at"], r["outcome"])
-              for r in conn.execute("SELECT check_id, claim_id, checked_at, outcome FROM checks")]
+    checks = [_projection_check(r) for r in
+              conn.execute("SELECT check_id, claim_id, checked_at, outcome, head_at_check, reran_tests FROM checks")]
     return claims, checks
 
 

@@ -10,7 +10,7 @@ Status: draft for review. Requirements are in `requirements.md`; R-numbers below
 | --- | --- | --- | --- |
 | 1 | Migrations | `PRAGMA user_version`, ordered list of transactional migrations, additive-only against the four evidence tables, backup before any non-first migration | 7 |
 | 2 | Write-path transaction | Claim, anchors, docket rows and seals in one `BEGIN IMMEDIATE`. The check runs after commit. Evidence is inserted inside the check's transaction through a function that refuses to run without a check created in that transaction | 5 |
-| 3 | `rebuild_dockets` | `project_dockets(claims, checks)` is pure. `claims` carry their anchor kinds. Latest check per claim, not a replay. Byte-identity is defined as a canonical UTF-8 serialisation | 6 |
+| 3 | `rebuild_dockets` | `project_dockets(claims, checks)` is pure. `claims` carry their anchor kinds. The speaking check per claim (deepest at the latest HEAD), not a replay. Byte-identity is defined as a canonical UTF-8 serialisation | 6 |
 | 4 | Indexes | Seventeen named queries, nine indexes | 9 |
 | 5 | Integrity self-check | New insert-only table `ledger_seals`, a digest chain over the four evidence tables, plus a schema fingerprint | 8 |
 | 6 | Where `CONTRADICTED` is computed | In this module, inside `project_dockets`, because rebuild must reproduce it. The validity engine never produces it | 6 |
@@ -209,18 +209,18 @@ The validity engine collects evidence outside any transaction (runs the tests, h
 
 Pure. No clock, no file, no random source, no database.
 
-1. `latest`: for each claim the check with the greatest `check_id`. Checks naming an unknown claim are ignored.
+1. `latest` (`speaking_checks`): for each claim, the check with the greatest `check_id` fixes the HEAD; among that claim's checks at that HEAD the one with the greatest `(reran_tests, check_id)` speaks. A deep check is preferred, and recency breaks ties within the same depth only. Checks naming an unknown claim are ignored. This decides which check speaks when two share a HEAD; the base-state order, the span-decides rule and the check ranking are untouched.
 2. `successors`: the set of all non-null `supersedes` values across `claims`.
 3. Base state for each claim, first rule that holds:
    - no anchor kind in `{path_blob, symbol_span, test_node}`: `QUARANTINED`
    - `claim_id` in `successors`: `SUPERSEDED`
-   - no latest check: `UNVERIFIABLE`
-   - otherwise the latest check's `outcome`
+   - no check: `UNVERIFIABLE`
+   - otherwise the speaking check's `outcome`
 4. Contradiction: among claims whose base state is `VALID`, group by `(repo_id, subject, predicate)`. In each group with at least two distinct `object` values, every member's state becomes `CONTRADICTED`. All other claims keep the base state.
-5. Row: `state` as above. For `QUARANTINED`, `check_id` is NULL and `since` is `written_at`. Otherwise `check_id` is the latest check's id (NULL if none) and `since` is that check's `checked_at`, or `written_at` if there is none.
+5. Row: `state` as above. For `QUARANTINED`, `check_id` is NULL and `since` is `written_at`. Otherwise `check_id` is the speaking check's id (NULL if none) and `since` is that check's `checked_at`, or `written_at` if there is none.
 6. Sort by `claim_id` and return.
 
-The resulting precedence is `QUARANTINED` > `SUPERSEDED` > `CONTRADICTED` > `GONE` > `REFUTED` > `STALE` > `UNVERIFIABLE` > `VALID`, which is the dossier's order. A claim has exactly one latest check, so ranking between check outcomes never arises; the order matters only between lifecycle, contradiction and outcome, and steps 3 and 4 encode it.
+The resulting precedence is `QUARANTINED` > `SUPERSEDED` > `CONTRADICTED` > `GONE` > `REFUTED` > `STALE` > `UNVERIFIABLE` > `VALID`, which is the dossier's order. A claim has exactly one speaking check, so ranking between check outcomes never arises; the order matters only between lifecycle, contradiction and outcome, and steps 3 and 4 encode it.
 
 Why latest per claim and not a replay of every check: the docket is current state. A replay would fold a sequence of outcomes into the same final outcome, because nothing in the projection depends on earlier checks. The history stays in `checks` for the Inspector. Requirement R10.12 asserts the equivalence as a property so the choice cannot rot silently.
 
@@ -237,7 +237,7 @@ After `insert_claim` or a new `insert_check`, `WriteTx` refreshes only the affec
 1. Affected claims: the new or checked claim, and for a new claim with `supersedes = P`, `P`.
 2. Keys: the `(repo_id, subject, predicate)` of each affected claim (Q9 gives the members of each).
 3. Input set: all members of those groups, plus any claim whose `supersedes` points at a member (Q10), so that `successors` is complete for the members.
-4. Anchor kinds for the input set come from Q2, latest checks from Q3.
+4. Anchor kinds for the input set come from Q2. Checks come from Q3 (the latest) and Q5 with `reran_tests` 1 at the latest check's HEAD (the deep candidate), which is all the speaking-check rule needs.
 5. Run `project_dockets` on the input set and upsert the rows for the group members only. Rows for claims fetched only to complete `successors` are discarded.
 
 This is correct because a write can change only the base state of the claims it touches, and contradiction is confined to a group. It is also the reason property 3 is a real test: the incremental path and the whole-table path share `project_dockets` but not the choice of input.
