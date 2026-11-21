@@ -2,7 +2,7 @@
 
 One task per commit, after every trace-store and validity-engine task is done. Run with `.venv/bin/python -m pytest <file> -q`. Task 5 is the last task of the whole plan and is not a requirement of any of the three specs.
 
-- [ ] 1. Matching: tokenizer, scoring, the candidate query
+- [x] 1. Matching: tokenizer, scoring, the candidate query
   - `terms`, `score`, the reference matcher, RQ1 and RQ2, the scope clause, the `fts5` availability report.
   - Tests: `tests/test_rc_matching.py` (R2; recall property RP1, SQL prefilter against the reference matcher on random corpora; the `payments service` example; ASCII folding; scope prefix rule).
   - Requirements: R2.
