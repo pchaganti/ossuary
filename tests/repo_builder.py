@@ -210,3 +210,53 @@ def materialise(dest, snapshots) -> History:
         sha = h.repo.commit(files, message, deletes=tuple(rest[0]) if rest else ())
         h.mark("R" if i == 0 else f"C{i}", sha)
     return h
+
+
+# ---------------------------------------------------------------- prompt 12: three operations the property suite needs
+def prune(repo: GitRepo, object_sha: str) -> Path:
+    """Remove one loose object from the object store. The repository must hold it loose (gc.auto=0, no repack)."""
+    return _remove_loose(repo, object_sha)
+
+
+def shallow_clone(repo: GitRepo, depth: int, dest) -> Path:
+    """A clone of `repo` with history truncated to `depth` commits. A plain local path ignores --depth, so the source
+    is passed as a file:// URL; nothing leaves the machine."""
+    dest = Path(dest)
+    subprocess.run(["git", "clone", "-q", "--no-local", f"--depth={int(depth)}", repo.path.resolve().as_uri(), str(dest)],
+                   check=True, capture_output=True, env=dict(os.environ, **ISOLATED))
+    return dest
+
+
+_PY_HEADER = r"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+{name}(?![A-Za-z0-9_])"
+
+
+def symbol_span(repo: GitRepo, path: str, symbol: str, commit: str = "HEAD") -> str:
+    """The span hash the validity engine records for a top-level Python `def` or `class` named `symbol` in `path`
+    at `commit`: the header line through the last line indented deeper than it, trailing blank lines dropped,
+    trailing whitespace stripped per line, joined with LF, SHA-256 of the UTF-8 bytes (surrogateescape).
+    Written without importing backend/. It handles single-line headers and undotted names only; a dotted symbol or
+    a multi-line signature raises ValueError instead of guessing. If this and the engine disagree, this is wrong."""
+    import hashlib
+    import re
+    if "." in symbol:
+        raise ValueError("symbol_span handles undotted names only")
+    raw = repo.git("cat-file", "blob", f"{commit}:{path}", input=b"")
+    text = raw.decode("utf-8", "surrogateescape")
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.replace("\r\n", "\n").split("\n")
+    header = re.compile(_PY_HEADER.format(name=re.escape(symbol)))
+    starts = [i for i, ln in enumerate(lines) if header.match(ln)]
+    if not starts:
+        raise ValueError(f"{symbol} not found in {path} at {commit}")
+    h = starts[0]
+    if lines[h].count("(") != lines[h].count(")"):
+        raise ValueError("symbol_span handles single-line headers only")
+    indent = lambda ln: len(ln.expandtabs(8)) - len(ln.expandtabs(8).lstrip(" "))
+    base, k = indent(lines[h]), h + 1
+    while k < len(lines) and (not lines[k].strip() or indent(lines[k]) > base):
+        k += 1
+    span = [ln.rstrip(" \t\r\f\v") for ln in lines[h:k]]
+    while span and not span[-1]:
+        span.pop()
+    return hashlib.sha256("\n".join(span).encode("utf-8", "surrogateescape")).hexdigest()

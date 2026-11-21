@@ -1,0 +1,4 @@
+# Test-only dependencies. Never install these into an app runtime, and never move them to a root requirements.txt:
+# a root requirements.txt stops the Crew install of an app with hooks.
+pytest==9.2.0
+hypothesis==6.170.17

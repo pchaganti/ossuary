@@ -140,3 +140,59 @@ def test_h8_first_drift_at_fifty_thousand_commits(role, big, tmp_path):
     earliest = big.repo.git("rev-list", "--reverse", f"{big.commits['R']}..HEAD", "--", big.paths[role]).splitlines()[0]
     assert res.outcome is Outcome.STALE and first_change(res).commit == earliest
     print(f"\nH8 {role} ({big.recorded[role]['touches']} changes): validate took {took:.3f} s on one run, this machine")
+
+
+# ---- prompt 12: prune, shallow_clone, symbol_span ----------------------------------
+import subprocess  # noqa: E402
+
+from hypothesis import given, settings, strategies as st  # noqa: E402
+
+from tests.gitrepo import GitRepo  # noqa: E402
+
+
+def build_script(dest):
+    """The same build script, run twice: three commits with fixed dates, a rename and a deletion."""
+    r = GitRepo(dest)
+    r.commit({"src/a.py": "def a():\n    return 1\n", "src/b.py": "b = 1\n"}, "one")
+    r.git("mv", "src/b.py", "src/c.py")
+    r.commit(None, "rename")
+    r.commit({"src/a.py": "def a():\n    return 2\n"}, "three", deletes=["src/c.py"])
+    return r.git("rev-list", "HEAD").splitlines()
+
+
+def test_two_runs_of_the_same_build_script_give_identical_shas(tmp_path):
+    assert build_script(tmp_path / "one") == build_script(tmp_path / "two")
+
+
+def test_prune_removes_one_loose_object(tmp_path):
+    r = GitRepo(tmp_path / "r")
+    r.commit({"p.txt": "content\n"}, "c")
+    sha = r.git("rev-parse", "HEAD:p.txt")
+    rb.prune(r, sha)
+    assert subprocess.run(["git", "-C", str(r.path), "cat-file", "-e", sha], capture_output=True).returncode != 0
+
+
+def test_shallow_clone_truncates_history_offline(tmp_path):
+    r = GitRepo(tmp_path / "r")
+    for i in range(3):
+        r.commit({"p.txt": f"{i}\n"}, f"c{i}")
+    clone = rb.shallow_clone(r, 1, tmp_path / "clone")
+    git = lambda *a: subprocess.run(["git", "-C", str(clone), *a], capture_output=True, text=True).stdout.strip()
+    assert git("rev-parse", "--is-shallow-repository") == "true"
+    assert git("rev-list", "--count", "HEAD") == "1" and git("rev-parse", "HEAD") == r.head()
+
+
+NAMES = st.from_regex(r"[a-z][a-z0-9_]{0,8}", fullmatch=True)
+
+
+@settings(max_examples=25, deadline=None, derandomize=True)
+@given(name=NAMES, body=st.lists(st.sampled_from(["x = 1", "if x:", "    y = 2", "", "# note", "return x  "]), max_size=6),
+       before=st.sampled_from(["", "import os\n\n", "class K:\n    pass\n\n"]), crlf=st.booleans())
+def test_builder_span_hash_equals_the_engines(tmp_path_factory, name, body, before, crlf):
+    from backend import validity
+    src = before + f"def {name}():\n" + "".join(f"    {ln}\n" for ln in body) + "    return 0\n\n\ndef other():\n    pass\n"
+    if crlf:
+        src = src.replace("\n", "\r\n")
+    r = GitRepo(tmp_path_factory.mktemp("span") / "r")
+    r.commit({"m.py": src}, "c")
+    assert rb.symbol_span(r, "m.py", name) == validity.span_sha_of("m.py", src.encode(), name)
