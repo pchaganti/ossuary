@@ -430,7 +430,7 @@ The boundary test (RP4): paths of 137, 138 and 139 bytes; a 137-byte path of mul
 - **No repository in the ticket key.** One repository per store.
 - **Races between snapshots.** Another process may write between the two snapshots. A changed group is listed as `GROUP_CHANGED` and not served.
 - **`HEAD` moves during a recall.** `head` is fixed at the start. If `check_many` runs at a newer head, its checks are not at `head`, and the affected claims are listed as `DOCKET_NOT_AT_HEAD`.
-- **The two cross-spec defects** (requirements, "Defects found in earlier specs"). Recall defends and does not repair. Until item 1 is fixed, a return to an earlier head makes most claims `DOCKET_NOT_AT_HEAD`.
+- **Branch return, accepted for v1** (requirements, "Defects found in earlier specs", item 1). After heads a, b, a, the docket still points at b's check, so recall lists the claim as `DOCKET_NOT_AT_HEAD`, serves nothing for it and writes no ticket. That fails closed. Most of the ledger reads this way after switching back to a branch, until the next commit.
 - **Uncommitted edits.** The gate and the engine key on `HEAD`. An edit made after a recall and before the next commit does not invalidate the ticket.
 - **Unreadable stored detail.** If `CheckDetail.from_json` raises, the claim is listed as unvalidated (`DETAIL_UNREADABLE`).
 - **Scale.** RQ1 reads every claim of the repository per recall. Tens of thousands of claims will want the trigram index.

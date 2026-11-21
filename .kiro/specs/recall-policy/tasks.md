@@ -30,4 +30,4 @@ One task per commit, after every trace-store and validity-engine task is done. R
 ## Not in this pass
 
 - The wall-time benchmarks of R17.2 and R17.3 are not run.
-- The two cross-spec defects in `requirements.md` are not fixed. The recall defences (R3.9, reuse of any check at the head) are implemented and tested.
+- Branch return (defect 1) is accepted v1 behaviour: it fails closed and is pinned by a test. Defect 2 is fixed in recall's reuse rule (task 6).

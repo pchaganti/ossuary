@@ -227,17 +227,23 @@ def test_hr8_a_deep_refuted_check_at_head_is_reused_not_hidden(zoo):
 
 
 def test_hr6_returning_to_an_earlier_head_is_reported_not_served(world):
-    """Defect 1 in the requirements: the docket keeps pointing at the other branch's check."""
+    """Defect 1, accepted as v1 behaviour: the docket keeps pointing at the other branch's check, and recall
+    fails closed. This test pins it; change it only together with the requirements entry."""
     conn, repo = world
     a = repo.commit({"a.py": "x\n"})
     cid = rec(conn, repo, "Thing.value", "1", [blob("a.py")])
     repo.git("checkout", "-q", "-b", "side")
     repo.commit({"b.txt": "b"})
     assert ids(recall(conn, repo, "thing")["current"]) == [cid]
+    checks_before = len(ts.list_checks(conn, cid))
     repo.git("checkout", "-q", "main")
     j = recall(conn, repo, "thing")
     assert j["current"] == [] and j["completeness"]["unvalidated"] == [{"claim_id": cid, "error": "DOCKET_NOT_AT_HEAD"}]
     assert j["completeness"]["empty"] == "NONE_VALIDATED"
+    assert len(ts.list_checks(conn, cid)) == checks_before                       # the repeat at a appended nothing
+    assert ts.get_latest_check(conn, cid).head_at_check != repo.head() == a      # the docket stays on b's check
+    assert conn.execute("SELECT count(*) FROM tickets WHERE commit_sha = ?", (a,)).fetchone()[0] == 0
+    assert not rc.gate_decision(conn, repo.path, "a.py", a).allow               # the gate denies: fails closed
 
 
 def test_a_validation_failure_is_isolated_per_claim(world, monkeypatch):

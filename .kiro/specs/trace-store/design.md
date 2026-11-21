@@ -420,6 +420,7 @@ No test uses the network or a model. Tests that need git create a throwaway repo
 - **Power loss** with `synchronous=NORMAL` can drop recent commits (Disagreement 4).
 - **A claim recorded and never checked** if the checker fails. It reads `UNVERIFIABLE`. Nothing retries; the nightly sweep will, but that is spec 2.
 - **Same-HEAD re-check after a repository change that does not move HEAD** (Disagreement 2).
+- **Returning to an earlier HEAD (accepted for v1).** After checks at heads a and b, a repeat at a returns a's existing row and appends nothing, so the latest check, and the docket, stay on b. Recall treats that as `DOCKET_NOT_AT_HEAD` and serves nothing for the claim, which fails closed. See recall-policy requirements, "Defects found in earlier specs", item 1.
 - **Case-insensitive and Unicode-normalising filesystems.** `Src/a.py` and `src/a.py` are different paths and different ticket hashes. NFC and NFD forms of one name likewise.
 - **Backslash in a POSIX filename** is read as a separator.
 - **Synonym predicates.** `uses` and `depends_on` do not contradict each other. Only exact stored equality does. There is no predicate vocabulary check (Question 8).
