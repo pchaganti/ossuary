@@ -1,6 +1,6 @@
 """A small builder for throwaway git repositories with fixed dates.
 
-It is not the generated-repository builder owned by the MCP server spec.
+The generated histories the specs name are built on top of this class in tests/repo_builder.py.
 """
 import hashlib
 import os

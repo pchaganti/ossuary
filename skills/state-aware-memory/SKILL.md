@@ -69,7 +69,7 @@ For a setting, anchor the file that defines it. `config_key` and `external` neve
 
 ## After you record
 
-`record_claim` returns the state the check produced. If it is not `VALID`, the claim is not current and the reason says why. Read it before you build on the claim. A new claim does not give you edit clearance. The edit gate admits a path only after `recall_claims` has served a `VALID` claim for it at the current HEAD, so recall the path again.
+`record_claim` returns the state the check produced. If it is not `VALID`, the claim is not current. Call `recall_claims` for its reason before you build on the claim. A new claim does not give you edit clearance. The edit gate admits a path only after `recall_claims` has served a `VALID` claim for it at the current HEAD, so recall the path again.
 
 ## When a tool fails
 
