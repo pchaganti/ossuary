@@ -532,6 +532,12 @@ def _successors(conn, ids) -> dict:
     return {k: sorted(v) for k, v in out.items()}
 
 
+def _deepest_at_head(conn, claim_id, head):
+    """The check recall may reuse at HEAD: a deep one if any exists, else the latest plain one, else None."""
+    at_head = [k for k in trace_store.list_checks(conn, claim_id) if k.head_at_check == head]
+    return max(at_head, key=lambda k: (k.reran_tests, k.check_id)) if at_head else None
+
+
 def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None, *, runner=None) -> dict:
     """The tool body. Returns the envelope as a JSON-serialisable dict. Writes tickets, and checks through validity."""
     limit = _check_limit(limit)
@@ -575,11 +581,9 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
                 if state[member.claim_id] not in LIFECYCLE:
                     validate_ids.add(member.claim_id)
         validate_ids |= {c for c in serve if state[c] not in LIFECYCLE}
-        need = []
-        for c in sorted(validate_ids):
-            latest = trace_store.get_latest_check(conn, c)
-            if latest is None or latest.head_at_check != head:   # reuse any check already made at HEAD, any mode
-                need.append(c)
+        need = [c for c in sorted(validate_ids) if _deepest_at_head(conn, c, head) is None]
+        has_test_node = {c for c in validate_ids
+                         if any(a.kind == "test_node" for a in trace_store.get_anchors(conn, c))}
 
     # ---- validation at HEAD, outside any transaction
     failures: dict = {}
@@ -596,6 +600,13 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
                     raise ValidationUnavailable(str(exc)) from exc
                 except Exception as exc:  # isolated per claim and reported, never served
                     failures[cid] = type(exc).__name__
+
+    # ---- a plain check does not satisfy recall when a cited test file changed since the recorded commit
+    test_changed = set()
+    for cid in sorted(has_test_node - set(failures)):
+        deepest = _deepest_at_head(conn, cid, head)
+        if deepest is not None and not deepest.reran_tests and validity.needs_rerun(conn, repo, cid, runner=runner, head=head):
+            test_changed.add(cid)
 
     # ---- snapshot 2: read every served state from one snapshot
     served, unvalidated = [], dict(failures)
@@ -618,6 +629,12 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
             chk = next((k for k in trace_store.list_checks(conn, cid) if k.check_id == d.check_id), None)
             if chk is None or chk.head_at_check != head:
                 unvalidated[cid] = "DOCKET_NOT_AT_HEAD"
+                continue
+            if chk.check_id != _deepest_at_head(conn, cid, head).check_id:
+                unvalidated[cid] = "DOCKET_NOT_DEEPEST"     # a plain check sits on top of a deep one at this HEAD
+                continue
+            if cid in test_changed:
+                unvalidated[cid] = "TEST_CHANGED_NOT_RERUN"  # only a deep check may vouch for a changed test
                 continue
             checks[cid] = chk
         # a contradiction group is served whole or not at all

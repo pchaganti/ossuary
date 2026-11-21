@@ -1230,13 +1230,14 @@ def validate(conn, repo, claim_id, rerun_tests: bool = False, **kw) -> Validatio
     return ValidationResult(r.outcome, r.detail)
 
 
-def needs_rerun(conn, repo, claim_id, *, runner=None) -> bool:
-    """True when a test anchor's file changed since the recorded commit. It changes no outcome."""
+def needs_rerun(conn, repo, claim_id, *, runner=None, head=None) -> bool:
+    """True when a test anchor's file changed since the recorded commit, or git cannot say. It changes no outcome.
+    Pass `head` to reuse an already resolved HEAD and save one process."""
     claim = trace_store.get_claim(conn, claim_id)
     if claim is None:
         raise trace_store.UnknownClaim(f"no claim {claim_id}")
     s = GitSession(repo, runner=runner)
-    head = s.head()
+    head = head or s.head()
     for a in trace_store.get_anchors(conn, claim_id):
         if a.kind == "test_node" and a.test_node:
             code, out, _ = s._git("rev-list", "-1", f"{claim.commit_sha}..{head}", "--", a.test_node.partition("::")[0])

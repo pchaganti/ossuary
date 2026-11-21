@@ -39,7 +39,7 @@ Public names:
 | `validate_many(conn, repo, claim_ids, rerun_tests=False, ...)` | No | Same for a list, sorted by `claim_id` |
 | `check_claim(...)` / `check_many(...)` | Yes, one `insert_check` per result | Compute and persist. Returns `CheckOutcome` |
 | `checker_for(repo, *, python=None)` | Through `check_claim` | The `checker(conn, claim_id) -> None` that `trace_store.record_claim` expects |
-| `needs_rerun(conn, repo, claim_id)` | No | True when a test anchor's file changed since the recorded commit |
+| `needs_rerun(conn, repo, claim_id, *, runner=None, head=None)` | No | True when a test anchor's file changed since the recorded commit, or git cannot say. Recall uses it to refuse a plain check for such a claim |
 | `compute_span_sha(repo, commit_sha, path, symbol)` | No | The write-time hash for a `symbol_span` anchor |
 | `locate(source, language, symbol)` | No | Pure locator |
 | `rank_outcome(findings)` | No | The only place the ranking exists |
