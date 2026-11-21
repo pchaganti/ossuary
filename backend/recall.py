@@ -486,3 +486,201 @@ def to_json(env: Envelope) -> dict:
                             "reason": g.reason, "claims": [_history_json(c) for c in g.claims]} for g in env.contradictions],
         "completeness": env.completeness,
     }
+
+
+# ---------------------------------------------------------------- recall_claims (design 4)
+
+import os as _os
+
+from . import validity
+
+DEFAULT_LIMIT = 10
+MAX_LIMIT = 50
+CANDIDATE_BOUND = 50
+LIFECYCLE = ("SUPERSEDED", "QUARANTINED")
+
+
+def _check_limit(limit):
+    if limit is None:
+        return DEFAULT_LIMIT
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
+        raise InvalidQuery(f"limit must be an integer from 1 to {MAX_LIMIT}")
+    return limit
+
+
+class _Snapshot:
+    """A deferred read transaction: every read inside sees one WAL snapshot."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        self.conn.execute("BEGIN")
+        return self.conn
+
+    def __exit__(self, *exc):
+        if self.conn.in_transaction:
+            self.conn.execute("COMMIT")
+        return False
+
+
+def _successors(conn, ids) -> dict:
+    out: dict = {}
+    for chunk in _chunks(sorted(ids)):
+        for r in conn.execute(RQ3.format(marks=",".join("?" * len(chunk))), chunk):
+            out.setdefault(r["supersedes"], []).append(r["claim_id"])
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None, *, runner=None) -> dict:
+    """The tool body. Returns the envelope as a JSON-serialisable dict. Writes tickets, and checks through validity."""
+    limit = _check_limit(limit)
+    term_list = terms(query)
+    if not term_list:
+        raise InvalidQuery("query has no search term")
+    scope = check_scope(_os.path.realpath(repo), scope_paths)
+    try:
+        head = validity.GitSession(repo, runner=runner).resolve_head()
+    except trace_store.GitError as exc:
+        raise ValidationUnavailable(f"HEAD cannot be resolved: {exc}") from exc
+    query_doc = {"terms": term_list, "scope_paths": list(scope), "limit": limit}
+
+    # ---- snapshot 1: match, bound, expand, find what needs a check at HEAD
+    with _Snapshot(conn):
+        matches = match(conn, repo_id, term_list, scope)
+        quarantined = [m for m in matches if m.view.state == "QUARANTINED"]
+        ordered = order_matches([m for m in matches if m.view.state != "QUARANTINED"])
+        candidates, beyond = ordered[:CANDIDATE_BOUND], ordered[CANDIDATE_BOUND:]
+        score = {m.claim_id: m.score for m in candidates}
+        matched_ids = set(score)
+        serve = set(matched_ids)                      # claims that may appear in the response
+        state = {m.claim_id: m.view.state for m in candidates}
+        succ = _successors(conn, [c for c in matched_ids if state[c] == "SUPERSEDED"])
+        for pred, kids in succ.items():
+            for k in kids:
+                score[k] = max(score.get(k, 0), score[pred])
+                serve.add(k)
+        group_of: dict = {}
+        for cid in sorted(serve):
+            c = trace_store.get_claim(conn, cid)
+            d = trace_store.get_docket(conn, cid)
+            state[cid] = d.state if d else None
+            group_of[cid] = (c.repo_id, c.subject, c.predicate)
+        validate_ids = set()
+        for key in sorted({group_of[c] for c in serve if state[c] not in LIFECYCLE}):
+            for member in trace_store.claim_group(conn, *key):
+                d = trace_store.get_docket(conn, member.claim_id)
+                state[member.claim_id] = d.state if d else None
+                group_of[member.claim_id] = key
+                if state[member.claim_id] not in LIFECYCLE:
+                    validate_ids.add(member.claim_id)
+        validate_ids |= {c for c in serve if state[c] not in LIFECYCLE}
+        need = []
+        for c in sorted(validate_ids):
+            latest = trace_store.get_latest_check(conn, c)
+            if latest is None or latest.head_at_check != head:   # reuse any check already made at HEAD, any mode
+                need.append(c)
+
+    # ---- validation at HEAD, outside any transaction
+    failures: dict = {}
+    if need:
+        try:
+            validity.check_many(conn, repo, need, False, runner=runner)
+        except validity.GitUnavailable as exc:
+            raise ValidationUnavailable(str(exc)) from exc
+        except Exception:
+            for cid in need:
+                try:
+                    validity.check_many(conn, repo, [cid], False, runner=runner)
+                except validity.GitUnavailable as exc:
+                    raise ValidationUnavailable(str(exc)) from exc
+                except Exception as exc:  # isolated per claim and reported, never served
+                    failures[cid] = type(exc).__name__
+
+    # ---- snapshot 2: read every served state from one snapshot
+    served, unvalidated = [], dict(failures)
+    with _Snapshot(conn):
+        dockets = {}
+        for cid in sorted(serve | validate_ids):
+            dockets[cid] = trace_store.get_docket(conn, cid)
+        checks = {}
+        for cid, d in dockets.items():
+            if d is None or cid in unvalidated:
+                continue
+            if d.state == "QUARANTINED":
+                continue
+            claim = trace_store.get_claim(conn, cid)
+            if not all(isinstance(x, str) and x.strip() for x in (claim.subject, claim.predicate, claim.object)):
+                unvalidated[cid] = "MALFORMED_TRIPLE"
+                continue
+            if d.state == "SUPERSEDED":
+                continue
+            chk = next((k for k in trace_store.list_checks(conn, cid) if k.check_id == d.check_id), None)
+            if chk is None or chk.head_at_check != head:
+                unvalidated[cid] = "DOCKET_NOT_AT_HEAD"
+                continue
+            checks[cid] = chk
+        # a contradiction group is served whole or not at all
+        contradicted = {cid for cid in serve if dockets.get(cid) and dockets[cid].state == "CONTRADICTED"}
+        for key in sorted({group_of[c] for c in contradicted}):
+            members = []
+            for m in trace_store.claim_group(conn, *key):
+                md = trace_store.get_docket(conn, m.claim_id)
+                if md is not None and md.state == "CONTRADICTED":
+                    members.append(m.claim_id)
+            if len(members) < 2 or any(m not in dockets or m in unvalidated for m in members):
+                for m in set(members) | {c for c in contradicted if group_of[c] == key}:
+                    unvalidated.setdefault(m, "GROUP_CHANGED")
+            else:
+                serve.update(members)
+        succ_all = _successors(conn, [c for c in serve if dockets.get(c) and dockets[c].state == "SUPERSEDED"])
+        for cid in sorted(serve):
+            d = dockets.get(cid) or trace_store.get_docket(conn, cid)
+            if d is None or d.state == "QUARANTINED" or cid in unvalidated:
+                continue
+            claim = trace_store.get_claim(conn, cid)
+            if d.state == "SUPERSEDED":
+                kids = [k for k in succ_all.get(cid, []) if (trace_store.get_docket(conn, k) or d).state != "QUARANTINED"]
+                kid_claims = [trace_store.get_claim(conn, k) for k in succ_all.get(cid, [])]
+                first = min(kid_claims, key=lambda c: c.written_at) if kid_claims else None
+                as_of = first.written_at if first else d.since
+                reason, ev = describe("SUPERSEDED", None, head, successor=(first.claim_id if first else None, as_of))
+                served.append(ServedClaim(cid, claim.repo_id, claim.subject, claim.predicate, claim.object,
+                                          claim.claim_text, "SUPERSEDED", None, score.get(cid, 0), cid in matched_ids,
+                                          as_of, reason, ev, tuple(kids)))
+                continue
+            chk = checks[cid]
+            try:
+                detail = validity.CheckDetail.from_json(chk.detail, chk.outcome) if chk.detail else None
+            except (ValueError, KeyError, TypeError):
+                unvalidated[cid] = "DETAIL_UNREADABLE"
+                continue
+            reason, ev = describe(d.state, detail, head)
+            served.append(ServedClaim(cid, claim.repo_id, claim.subject, claim.predicate, claim.object, claim.claim_text,
+                                      d.state, chk.head_at_check, score.get(cid, 0), cid in matched_ids, chk.checked_at,
+                                      reason, ev))
+    # groups broken after the fact take their already-built members with them
+    broken = {c for c, why in unvalidated.items() if why == "GROUP_CHANGED"}
+    served = [s for s in served if s.claim_id not in broken]
+    reported = [{"claim_id": c, "error": e} for c, e in sorted(unvalidated.items()) if c in serve or c in matched_ids]
+    env = assemble(served, head=head, limit=limit, query=query_doc, matched=len(matches), not_validated=len(beyond),
+                   withheld_quarantined=len(quarantined), unvalidated=reported,
+                   unvalidated_matched=sum(1 for c in unvalidated if c in matched_ids))
+    _write_tickets(conn, env, head)
+    return to_json(env)
+
+
+def _write_tickets(conn, env: Envelope, head: str) -> None:
+    """One ticket per distinct path of a path_blob or symbol_span anchor of a served current claim (R14)."""
+    if not env.current:
+        return
+    chosen: dict = {}
+    for e in env.current:                              # unit order: the first claim covering a path names it
+        for a in trace_store.get_anchors(conn, e.claim_id):
+            if a.kind in ("path_blob", "symbol_span") and a.path and a.path not in chosen:
+                chosen[a.path] = (e.claim_id, e.as_of)
+    if not chosen:
+        return
+    with trace_store.write_txn(conn) as tx:
+        for path, (cid, as_of) in sorted(chosen.items()):
+            tx.upsert_ticket(trace_store.path_hash(path), cid, head, as_of)

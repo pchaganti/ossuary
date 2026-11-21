@@ -12,7 +12,7 @@ One task per commit, after every trace-store and validity-engine task is done. R
   - Tests: `tests/test_rc_envelope.py` (R4.1 to R4.3, R5, R7.3, R9.4, R10, R11, R13; property 6 fuzzed; RP2 and RP5 on generated served sets; the static test for the single `claim_text` write).
   - Requirements: R4, R5, R7.3 to R7.5, R9.4 to R9.7, R10, R11, R12, R13.
 
-- [ ] 3. `recall_claims`: freshness, expansion, tickets
+- [x] 3. `recall_claims`: freshness, expansion, tickets
   - The pipeline of design 4.1 over the store and the validity engine: head, snapshot reads, candidate bound, group and successor expansion, reuse of a check at the head, one `check_many`, per-claim isolation, `DOCKET_NOT_AT_HEAD`, the ticket write.
   - Tests: `tests/test_rc_pipeline.py` (R3, R6, R7, R8, R9.1 to R9.3, R14; properties 2, 3, 8, 9 through recall; RP3; the HR1 to HR8 histories; the process-count bound of R17.2).
   - Requirements: R1, R3, R6, R7, R8, R9, R12, R14, R17, R18.
