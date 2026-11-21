@@ -910,3 +910,175 @@ class GitSession:
     # -- tests run through a TestRunner (task 4)
     def run_test(self, node):
         raise NotImplementedError("tests are only run in a deep check")
+
+
+# ---------------------------------------------------------------- deep checks: one pytest process per node (design 8)
+
+import hashlib as _hl
+import shutil as _shutil
+import signal as _signal
+import sys as _sys
+import tempfile as _tempfile
+import time as _time
+import xml.etree.ElementTree as _ET
+
+TEST_TIMEOUT_S = 60
+EXCERPT_CHARS = 2000
+REPORT_PLACEHOLDER = "{report}"
+
+
+class WorktreeDirty(GitError):
+    """A deep check refuses to run tests on uncommitted edits: the row would claim a commit it did not test."""
+
+
+class HeadMoved(GitError):
+    """HEAD moved while tests ran; the result belongs to neither commit."""
+
+
+@dataclass(frozen=True, slots=True)
+class JunitCounts:
+    cases: int
+    failures: int
+    errors: int
+    skipped: int
+
+    @property
+    def passed(self) -> int:
+        return self.cases - self.failures - self.errors - self.skipped
+
+
+def parse_junit(text):
+    """Counts from a pytest junit report, or None when there is no readable report."""
+    if not text:
+        return None
+    try:
+        root = _ET.fromstring(text)
+    except _ET.ParseError:
+        return None
+    cases = list(root.iter("testcase"))
+    has = lambda tag: sum(1 for c in cases if c.find(tag) is not None)
+    return JunitCounts(len(cases), has("failure"), has("error"), has("skipped"))
+
+
+def classify_pytest(*, started: bool, timed_out: bool, exit_code, counts):
+    """(Verdict, Reason | None) by the fixed table of design 8.3. Only a <failure> is REFUTED."""
+    if not started:
+        return Verdict.UNRESOLVED, Reason.TEST_INTERPRETER
+    if timed_out:
+        return Verdict.UNRESOLVED, Reason.TEST_TIMEOUT
+    fixed = {5: Reason.TEST_NOT_COLLECTED, 4: Reason.TEST_USAGE_ERROR, 3: Reason.TEST_INTERNAL_ERROR,
+             2: Reason.TEST_COLLECTION_ERROR}
+    if exit_code in fixed:
+        return Verdict.UNRESOLVED, fixed[exit_code]
+    if exit_code not in (0, 1):
+        return Verdict.UNRESOLVED, Reason.TEST_INTERNAL_ERROR
+    if counts is None:
+        return Verdict.UNRESOLVED, Reason.TEST_NO_REPORT
+    if counts.failures:
+        return Verdict.REFUTED, None
+    if counts.errors:
+        return Verdict.UNRESOLVED, Reason.TEST_ERROR
+    if counts.passed > 0:
+        return Verdict.PASSED, None
+    if counts.skipped:
+        return Verdict.UNRESOLVED, Reason.TEST_SKIPPED
+    return Verdict.UNRESOLVED, Reason.TEST_NOT_COLLECTED
+
+
+def pytest_argv(python: str, repo: str, node: str, report: str = REPORT_PLACEHOLDER) -> list:
+    return [python, "-m", "pytest", "-p", "no:cacheprovider", "-q", f"--junitxml={report}", "--rootdir", repo, "--", node]
+
+
+def run_pytest(repo, node: str, *, python: str | None = None, timeout: float = TEST_TIMEOUT_S):
+    """Exactly one pytest process for one node, in its own process group, killed on every exit path."""
+    python = python or _sys.executable
+    repo = str(repo)
+    tmp = _tempfile.mkdtemp(prefix="ossuary-pytest-")
+    report, out_path = _os.path.join(tmp, "report.xml"), _os.path.join(tmp, "output")
+    argv = pytest_argv(python, repo, node, report)
+    started, timed_out, exit_code, proc = False, False, None, None
+    t0 = _time.monotonic()
+    try:
+        with open(out_path, "wb") as out:
+            try:
+                proc = _subprocess.Popen(argv, cwd=repo, stdin=_subprocess.DEVNULL, stdout=out, stderr=_subprocess.STDOUT,
+                                         start_new_session=True, env=dict(_os.environ, PYTHONDONTWRITEBYTECODE="1"))
+                started = True
+            except OSError:
+                started = False
+            if proc is not None:
+                try:
+                    exit_code = proc.wait(timeout=timeout)
+                except _subprocess.TimeoutExpired:
+                    timed_out = True
+                    _kill_group(proc)
+                    proc.wait()
+                    exit_code = None
+        duration_ms = int((_time.monotonic() - t0) * 1000)
+        digest, size, tail = _digest_file(out_path)
+        counts = None
+        if started and not timed_out and _os.path.exists(report):
+            with open(report, "rb") as fh:
+                counts = parse_junit(fh.read())
+        verdict, reason = classify_pytest(started=started, timed_out=timed_out, exit_code=exit_code, counts=counts)
+        run = TestRun(node=node, argv=tuple(pytest_argv(python, repo, node)), exit_code=exit_code,
+                      passed=counts.passed if counts else None,
+                      failed=(counts.failures + counts.errors) if counts else None,
+                      errors=counts.errors if counts else None, skipped=counts.skipped if counts else None,
+                      duration_ms=duration_ms, timed_out=timed_out, output_digest=digest, output_bytes=size, excerpt=tail)
+        return verdict, reason, run
+    finally:
+        if proc is not None and proc.poll() is None:
+            _kill_group(proc)
+            proc.wait()
+        elif proc is not None:
+            _kill_group(proc)  # children the test left behind share the group
+        _shutil.rmtree(tmp, ignore_errors=True)
+
+
+run_pytest.__test__ = False
+
+
+def _kill_group(proc):
+    try:
+        _os.killpg(proc.pid, _signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass  # the group is already gone
+
+
+def _digest_file(path):
+    h, size, tail = _hl.sha256(), 0, b""
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+            size += len(chunk)
+            tail = (tail + chunk)[-8 * EXCERPT_CHARS:]
+    return h.hexdigest(), size, tail.decode("utf-8", "replace")[-EXCERPT_CHARS:]
+
+
+class DeepSession(GitSession):
+    """A GitSession that may run tests: clean tree first, one run per node per session, HEAD rechecked after."""
+
+    def __init__(self, repo, *, python=None, test_timeout=TEST_TIMEOUT_S, pytest_runner=None, **kw):
+        super().__init__(repo, **kw)
+        self.python, self.test_timeout = python, test_timeout
+        self.pytest_runner = pytest_runner or run_pytest
+        self.runs: dict = {}
+        self._results: dict = {}
+        self._clean = None
+
+    def run_test(self, node):
+        if self._clean is None:
+            self._clean = self.worktree_clean()
+            if not self._clean:
+                raise WorktreeDirty(f"{self.repo} has uncommitted changes to tracked files; commit or stash before a deep check")
+        if node not in self._results:
+            verdict, reason, run = self.pytest_runner(self.repo, node, python=self.python, timeout=self.test_timeout)
+            self._results[node] = (verdict, reason, run)
+            if run is not None:
+                self.runs[node] = run
+        return self._results[node]
+
+    def assert_head_unchanged(self):
+        if self._results and self.resolve_head() != self.head():
+            raise HeadMoved("HEAD moved while tests ran; no row is written")

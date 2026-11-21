@@ -19,7 +19,7 @@ Test repositories come from `tests/gitrepo.py` (local, fixed dates, `core.autocr
   - Tests: `tests/test_vd_git.py` (R7, R8, R9, R2.1 to R2.5 against real repositories: H1, H2, H4, H5, H6, H7, H9, H16, H17, H18, H19; the recorded vector set).
   - Requirements: R7, R8, R9, R13.
 
-- [ ] 4. The pytest runner and its classification
+- [x] 4. The pytest runner and its classification
   - `classify_pytest`, `run_pytest` (process group, timeout, junit, digest), the work-tree and head guards.
   - Tests: `tests/test_vd_pytest.py` (R12 against the H12 histories: passing, failing, deleted, collection error, setup error, skipped, timeout, no tests, missing interpreter; R12.8 dirty tree; R12.13 no non-git process when `rerun_tests` is false).
   - Requirements: R11.5, R12.
