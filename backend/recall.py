@@ -684,3 +684,72 @@ def _write_tickets(conn, env: Envelope, head: str) -> None:
     with trace_store.write_txn(conn) as tx:
         for path, (cid, as_of) in sorted(chosen.items()):
             tx.upsert_ticket(trace_store.path_hash(path), cid, head, as_of)
+
+
+# ---------------------------------------------------------------- the gate (design 9.3, 10)
+
+DENY_PREFIX = "BLOCKED: no recall for "
+DENY_SUFFIX = " \u2014 call recall_claims first"
+DENY_LIMIT = 200
+PATH_BUDGET = DENY_LIMIT - len((DENY_PREFIX + " at 0000000" + DENY_SUFFIX).encode("utf-8"))   # 137 bytes
+ELLIPSIS = "..."
+
+
+@dataclass(frozen=True)
+class GateDecision:
+    allow: bool
+    message: str | None
+
+
+def fit_path(path: str) -> str:
+    """The path is the elastic clause: whole if it fits in 137 UTF-8 bytes, else '...' plus its longest suffix."""
+    raw = path.encode("utf-8")
+    if len(raw) <= PATH_BUDGET:
+        return path
+    room = PATH_BUDGET - len(ELLIPSIS)
+    tail = raw[-room:]
+    while tail and (tail[0] & 0xC0) == 0x80:          # never start inside a multi-byte character
+        tail = tail[1:]
+    name = raw.rsplit(b"/", 1)[-1]
+    if len(name) <= room:
+        cut = tail.find(b"/")
+        if cut > 0:
+            tail = tail[cut:]                           # keep whole segments: '.../dir/file.py'
+    return ELLIPSIS + tail.decode("utf-8")
+
+
+def deny_message(path, head) -> str:
+    commit = head[:7] if isinstance(head, str) and len(head) >= 7 else "unknown"
+    shown = fit_path(path) if isinstance(path, str) and path else "<no path>"
+    return f"{DENY_PREFIX}{shown} at {commit}{DENY_SUFFIX}"
+
+
+def gate_decision(conn, repo, path, head) -> GateDecision:
+    """Pure read. Allow only when a ticket for the path names this HEAD and a claim still VALID at it. Anything else,
+    including any error, denies with the one sentence."""
+    deny = GateDecision(False, deny_message(path, head))
+    try:
+        if not head or not isinstance(head, str):
+            return deny
+        norm = trace_store.normalize_repo_path(_os.path.realpath(repo), path)
+        ticket = trace_store.get_ticket(conn, trace_store.path_hash(norm))
+        if ticket is None or ticket.commit_sha != head:
+            return deny
+        docket = trace_store.get_docket(conn, ticket.claim_id)
+        if docket is None or docket.state != "VALID" or docket.check_id is None:
+            return deny
+        check = next((k for k in trace_store.list_checks(conn, ticket.claim_id) if k.check_id == docket.check_id), None)
+        if check is None or check.head_at_check != ticket.commit_sha:
+            return deny
+        return GateDecision(True, None)
+    except Exception:  # the gate fails closed: any error is a deny, never an allow
+        return GateDecision(False, deny_message(path if isinstance(path, str) else None, head))
+
+
+def path_is_covered(conn, repo_id, path) -> bool:
+    """True when a claim that is not QUARANTINED anchors a path_blob or symbol_span at `path`."""
+    for cid in trace_store.claims_anchored_at(conn, repo_id, path):
+        d = trace_store.get_docket(conn, cid)
+        if d is not None and d.state != "QUARANTINED":
+            return True
+    return False

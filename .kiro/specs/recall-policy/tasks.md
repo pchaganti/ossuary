@@ -17,7 +17,7 @@ One task per commit, after every trace-store and validity-engine task is done. R
   - Tests: `tests/test_rc_pipeline.py` (R3, R6, R7, R8, R9.1 to R9.3, R14; properties 2, 3, 8, 9 through recall; RP3; the HR1 to HR8 histories; the process-count bound of R17.2).
   - Requirements: R1, R3, R6, R7, R8, R9, R12, R14, R17, R18.
 
-- [ ] 4. The gate and the deny message
+- [x] 4. The gate and the deny message
   - `gate_decision`, `deny_message`, `fit_path`, `path_is_covered`.
   - Tests: `tests/test_rc_gate.py` (R15, R16, RP4 at the 137, 138 and 139 byte boundaries, the exact string with U+2014).
   - Requirements: R15, R16.
