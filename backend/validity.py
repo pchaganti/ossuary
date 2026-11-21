@@ -444,3 +444,224 @@ def attach_commit_info(result: ValidationResult, info: dict, recorded_is_ancesto
 
 def default_locator() -> Locator:
     return _LOCATOR  # defined with the locator (task 2)
+
+
+# ---------------------------------------------------------------- the symbol locator (design 7)
+
+import hashlib as _hashlib
+import re as _re
+
+_PY_EXT = (".py",)
+_JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+_GO_EXT = (".go",)
+BRACE_CAP = 400
+
+
+def language_of(path: str) -> str | None:
+    p = path.lower()
+    if p.endswith(_PY_EXT):
+        return "python"
+    if p.endswith(_JS_EXT):
+        return "js"
+    if p.endswith(_GO_EXT):
+        return "go"
+    return None
+
+
+def _lines(source) -> list:
+    text = source.decode("utf-8", "surrogateescape") if isinstance(source, bytes) else source
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text.replace("\r\n", "\n").split("\n")
+
+
+def normalise_span(lines) -> str:
+    """Strip trailing whitespace per line, drop trailing blank lines, join with LF. Leading indentation is kept."""
+    out = [ln.rstrip(" \t\r\f\v") for ln in lines]
+    while out and not out[-1]:
+        out.pop()
+    return "\n".join(out)
+
+
+def span_hash(lines) -> str:
+    return _hashlib.sha256(normalise_span(lines).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def _indent(line: str) -> int:
+    return len(line.expandtabs(8)) - len(line.expandtabs(8).lstrip(" "))
+
+
+def _py_landmark(name: str, kinds=("def", "class")):
+    return _re.compile(r"^[ \t]*(?:async[ \t]+)?(?:" + "|".join(kinds) + r")[ \t]+" + _re.escape(name) + r"(?![A-Za-z0-9_])")
+
+
+def _bracket_delta(line: str) -> int:
+    depth, quote, i = 0, None, 0
+    while i < len(line):
+        ch = line[i]
+        if quote:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#":
+            break
+        elif ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        i += 1
+    return depth
+
+
+def _py_block(lines, h):
+    """(end_exclusive) of the block whose header starts at line index h, or a Reason."""
+    depth, j = 0, h
+    while True:
+        depth += _bracket_delta(lines[j])
+        if depth <= 0:
+            break
+        j += 1
+        if j >= len(lines) or j - h >= BRACE_CAP:
+            return Reason.CAP_EXCEEDED
+    base = _indent(lines[h])
+    k = j + 1
+    while k < len(lines) and (not lines[k].strip() or _indent(lines[k]) > base):
+        k += 1
+    while k > h + 1 and not lines[k - 1].strip():
+        k -= 1
+    return k
+
+
+def _py_find(lines, name, lo, hi, *, at_indent=None, kinds=("def", "class")):
+    pat = _py_landmark(name, kinds)
+    hits = [i for i in range(lo, hi) if pat.match(lines[i]) and (at_indent is None or _indent(lines[i]) == at_indent)]
+    return hits
+
+
+def _body_indent(lines, header_end, block_end):
+    for i in range(header_end, block_end):
+        s = lines[i].strip()
+        if s and not s.startswith("#"):
+            return _indent(lines[i])
+    return None
+
+
+def _header_end(lines, h):
+    depth, j = 0, h
+    while True:
+        depth += _bracket_delta(lines[j])
+        if depth <= 0 or j + 1 >= len(lines):
+            return j + 1
+        j += 1
+
+
+def _locate_python(lines, symbol):
+    parts = symbol.split(".")
+    if any(not p for p in parts):
+        return Reason.UNSUPPORTED_SYMBOL
+    lo, hi, at_indent, candidates = 0, len(lines), None, None
+    hit = None
+    for depth, name in enumerate(parts):
+        last = depth == len(parts) - 1
+        kinds = ("def", "class") if last else ("class",)
+        hits = _py_find(lines, name, lo, hi, at_indent=at_indent, kinds=kinds)
+        if not hits:
+            return Reason.SYMBOL_NOT_FOUND
+        hit = hits[0]
+        if len(parts) == 1:
+            candidates = len(hits)
+        end = _py_block(lines, hit)
+        if isinstance(end, Reason):
+            return end
+        if not last:
+            lo, hi = _header_end(lines, hit), end
+            at_indent = _body_indent(lines, lo, hi)
+            if at_indent is None:
+                return Reason.SYMBOL_NOT_FOUND
+    return hit, end, candidates or 1
+
+
+def _brace_landmark(language, name):
+    n = _re.escape(name)
+    if language == "js":
+        return _re.compile(r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:async[ \t]+)?(?:function[ \t]*\*?|const|let|var|class)"
+                           r"[ \t]+" + n + r"(?![A-Za-z0-9_$])")
+    return _re.compile(r"^[ \t]*(?:func|const)[ \t]+" + n + r"(?![A-Za-z0-9_])")
+
+
+def _locate_brace(lines, language, symbol):
+    if "." in symbol:
+        return Reason.UNSUPPORTED_SYMBOL
+    pat = _brace_landmark(language, symbol)
+    hits = [i for i, ln in enumerate(lines) if pat.match(ln)]
+    if not hits:
+        return Reason.SYMBOL_NOT_FOUND
+    h = hits[0]
+    depth, opened = 0, False
+    for j in range(h, min(len(lines), h + BRACE_CAP)):
+        line = lines[j]
+        if not opened and "{" not in line and line.rstrip().endswith(";"):
+            return h, j + 1, len(hits)
+        for ch in line:
+            if ch == "{":
+                depth, opened = depth + 1, True
+            elif ch == "}" and opened:
+                depth -= 1
+                if depth == 0:
+                    return h, j + 1, len(hits)
+    return Reason.CAP_EXCEEDED
+
+
+def locate(source, language: str | None, symbol: str):
+    """Pure: Located(start, end, sha) with 1-based inclusive lines, or a Reason. No parser, no model."""
+    if language is None:
+        return Reason.UNSUPPORTED_LANGUAGE
+    if not isinstance(symbol, str) or not symbol.strip():
+        return Reason.SYMBOL_NOT_FOUND
+    lines = _lines(source)
+    got = _locate_python(lines, symbol) if language == "python" else _locate_brace(lines, language, symbol)
+    if isinstance(got, Reason):
+        return got
+    start, end, candidates = got
+    return Located(start + 1, end, span_hash(lines[start:end]), candidates)
+
+
+def test_selector_resolves(source, parts) -> bool:
+    """Static: does `path::Class::test_name[param]` still name a definition? No pytest is started."""
+    parts = tuple(parts)
+    if not parts:
+        return False
+    last = _re.sub(r"\[.*\]$", "", parts[-1])
+    if not last:
+        return False
+    return isinstance(locate(source, "python", ".".join(parts[:-1] + (last,))), Located)
+
+
+test_selector_resolves.__test__ = False
+
+
+class _DefaultLocator:
+    def locate(self, path, source, symbol):
+        return locate(source, language_of(path), symbol)
+
+    def resolve_test(self, path, source, parts):
+        return test_selector_resolves(source, parts)
+
+
+_LOCATOR = _DefaultLocator()
+
+
+def span_sha_of(path: str, source, symbol: str) -> str | None:
+    hit = locate(source, language_of(path), symbol)
+    return hit.sha if isinstance(hit, Located) else None
+
+
+def compute_span_sha(repo, commit_sha: str, path: str, symbol: str) -> str | None:
+    """The write-time span hash for a symbol_span anchor: the value the engine computes for a HEAD equal to commit_sha."""
+    code, out, _ = trace_store._run_git(repo, ["cat-file", "blob", f"{commit_sha}:{path}"])
+    if code != 0 or len(out) > MAX_SOURCE_BYTES:
+        return None
+    return span_sha_of(path, out, symbol)

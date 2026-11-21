@@ -9,7 +9,7 @@ Test repositories come from `tests/gitrepo.py` (local, fixed dates, `core.autocr
   - Tests: `tests/test_vd_core.py` (properties 3 and 7 on a dictionary-backed fake, store property V5, R1, R2, R3, R4, R6, R18.1; no `CONTRADICTED` in the module).
   - Requirements: R1 to R4, R6, R18.
 
-- [ ] 2. The symbol locator and static test resolution
+- [x] 2. The symbol locator and static test resolution
   - `locate` for Python (header rule, dotted symbols, block end), JavaScript family and Go; normalisation and hash; `test_selector_resolves`; `compute_span_sha` helper over bytes.
   - Tests: `tests/test_vd_locator.py` (R10, R11.1 to R11.3, store properties V2 and V3, the H10 Click shape, the golden hashes, the H14 formatting cases, the H15 brace cases).
   - Requirements: R10, R11.
