@@ -7,7 +7,7 @@ One task per commit, after every trace-store and validity-engine task is done. R
   - Tests: `tests/test_rc_matching.py` (R2; recall property RP1, SQL prefilter against the reference matcher on random corpora; the `payments service` example; ASCII folding; scope prefix rule).
   - Requirements: R2.
 
-- [ ] 2. The envelope: types, buckets, ranking, limit, completeness
+- [x] 2. The envelope: types, buckets, ranking, limit, completeness
   - `bucket_of`, `CurrentEntry`, `HistoryEntry`, `ContradictionGroup`, `order_matches`, `order_units`, `assemble`, `to_json` (design 3, 6, 7, 8).
   - Tests: `tests/test_rc_envelope.py` (R4.1 to R4.3, R5, R7.3, R9.4, R10, R11, R13; property 6 fuzzed; RP2 and RP5 on generated served sets; the static test for the single `claim_text` write).
   - Requirements: R4, R5, R7.3 to R7.5, R9.4 to R9.7, R10, R11, R12, R13.
