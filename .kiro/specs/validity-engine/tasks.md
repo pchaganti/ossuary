@@ -29,7 +29,7 @@ Test repositories come from `tests/gitrepo.py` (local, fixed dates, `core.autocr
   - Tests: `tests/test_vd_validate.py` (acceptance 1 to 10 end to end, property 1, property 5, store property V1, R16.1 to R16.5, R17).
   - Requirements: R5, R13, R16, R17.
 
-- [ ] 6. Persistence and interruption
+- [x] 6. Persistence and interruption
   - `check_claim`, `check_many`, `checker_for`, the identity short-circuit, quarantined results, evidence only for created checks, `KeyboardInterrupt` and kill behaviour.
   - Tests: `tests/test_vd_persist.py` (R14, R15, store property V4, `record_claim` with `checker_for`).
   - Requirements: R14, R15, R16.6 to R16.8.

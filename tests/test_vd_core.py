@@ -326,15 +326,32 @@ def test_an_unexpected_exception_propagates_and_is_never_a_verdict():
         run([Anchor("01", "path_blob", "a.py", blob_sha=B1)], Broken())
 
 
+# Handlers that neither raise nor build a finding, and why each cannot reach a neutral verdict.
+ALLOWED_HANDLERS = {
+    "parse_junit": "returns None, which classify_pytest maps to TEST_NO_REPORT (UNRESOLVED)",
+    "run_pytest": "sets started/timed_out, which classify_pytest maps to TEST_INTERPRETER/TEST_TIMEOUT (UNRESOLVED)",
+    "_kill_group": "the process group is already gone; no verdict is involved",
+    "_prefetch": "skips prefetching an unreadable path; evaluation re-reads it and gets TREE_UNREADABLE (UNRESOLVED)",
+}
+
+
 def test_every_except_block_re_raises_or_produces_unresolved():
     tree = ast.parse(SRC.read_text())
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ExceptHandler):
+    seen_allowed = set()
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.ExceptHandler):
+                continue
             body = ast.unparse(node)
-            assert "raise" in body or "UNRESOLVED" in body or "_unresolved" in body or "Reason." in body \
-                or "return fu" in body, body
             for bad in ("Verdict.MATCH", "Verdict.RESOLVED", "Verdict.PASSED"):
-                assert bad not in body, body
+                assert bad not in body, (fn.name, body)
+            if "raise" in body or "UNRESOLVED" in body or "_unresolved" in body or "Reason." in body or "return fu" in body:
+                continue
+            assert fn.name in ALLOWED_HANDLERS, (fn.name, body)
+            seen_allowed.add(fn.name)
+    assert seen_allowed == set(ALLOWED_HANDLERS)
 
 
 # ---- R6: the precedence rule ---------------------------------------------------

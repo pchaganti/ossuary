@@ -1196,3 +1196,81 @@ def needs_rerun(conn, repo, claim_id, *, runner=None) -> bool:
             if code != 0 or out.strip():
                 return True
     return False
+
+
+# ---------------------------------------------------------------- persistence (design 9)
+
+import shlex as _shlex
+
+
+@dataclass(frozen=True)
+class CheckOutcome:
+    claim_id: str
+    record: object | None          # trace_store.CheckRecord, or None when not persisted
+    created: bool
+    persisted: bool
+    result: ValidationResult | None  # None when the identity short-circuit skipped the work
+
+    @property
+    def outcome(self) -> Outcome:
+        return Outcome(self.record.outcome) if self.record is not None else self.result.outcome
+
+
+def _persist(conn, results, *, head: str, rerun_tests: bool, quarantined: set) -> dict:
+    """One short write transaction: checks, evidence for created checks, docket refresh. No git, no tests inside."""
+    out = {}
+    with trace_store.write_txn(conn) as tx:
+        for r in results:
+            res = ValidationResult(r.outcome, r.detail)
+            if r.claim_id in quarantined:
+                out[r.claim_id] = CheckOutcome(r.claim_id, None, False, False, res)
+                continue
+            rec, created = tx.insert_check(r.claim_id, head_at_check=head, outcome=r.outcome.value,
+                                           detail=r.detail.to_json(r.outcome), reran_tests=rerun_tests)
+            if created:
+                for run in r.detail.runs:
+                    tx.insert_evidence(r.claim_id, kind="test_run", cmd=_shlex.join(run.argv), exit_code=run.exit_code,
+                                       passed=run.passed, failed=run.failed, output_digest=run.output_digest)
+            out[r.claim_id] = CheckOutcome(r.claim_id, rec, created, True, res)
+    return out
+
+
+def check_many(conn, repo, claim_ids, rerun_tests: bool = False, *, python=None, test_timeout_s=TEST_TIMEOUT_S,
+               runner=None, pytest_runner=None) -> list:
+    """Compute, then persist through the store in one transaction. A repeat at the same claim, HEAD and mode
+    returns the stored row without evaluating anything. Sorted by claim_id."""
+    ids, claims, anchors = _load(conn, claim_ids)
+    if not ids:
+        return []
+    session = _session(repo, rerun_tests, python=python, test_timeout_s=test_timeout_s, runner=runner,
+                       pytest_runner=pytest_runner)
+    head = session.head()
+    mode = 1 if rerun_tests else 0
+    done, todo, quarantined = {}, [], set()
+    for cid in ids:
+        docket = trace_store.get_docket(conn, cid)
+        if docket is not None and docket.state == "QUARANTINED":
+            quarantined.add(cid)
+            todo.append(cid)
+            continue
+        same = [c for c in trace_store.list_checks(conn, cid) if c.head_at_check == head and c.reran_tests == mode]
+        if same:
+            done[cid] = CheckOutcome(cid, same[0], False, True, None)
+        else:
+            todo.append(cid)
+    if todo:
+        results = _run_session(session, todo, {c: claims[c] for c in todo}, {c: anchors[c] for c in todo}, rerun_tests)
+        done.update(_persist(conn, results, head=head, rerun_tests=rerun_tests, quarantined=quarantined))
+    return [done[cid] for cid in ids]
+
+
+def check_claim(conn, repo, claim_id, rerun_tests: bool = False, **kw) -> CheckOutcome:
+    (o,) = check_many(conn, repo, [claim_id], rerun_tests, **kw)
+    return o
+
+
+def checker_for(repo, *, python=None, runner=None):
+    """The checker(conn, claim_id) that trace_store.record_claim expects: one shallow check at HEAD."""
+    def checker(conn, claim_id):
+        check_claim(conn, repo, claim_id, False, python=python, runner=runner)
+    return checker
