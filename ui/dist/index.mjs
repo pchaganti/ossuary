@@ -38,6 +38,7 @@ function failingTest(d) {
 	return (checks.find((c) => c.check_id === d.check_id) ?? checks[0])?.detail?.findings.find((f) => f.verdict === "REFUTED" && f.test_node)?.test_node ?? null;
 }
 var getClaim = (api, id) => api.get(`${API}/claims/${encodeURIComponent(id)}`);
+var getObituary = (api) => api.get(`${API}/obituary`);
 var getGraveyard = (api) => api.get(`${API}/graveyard`);
 var startSweep = (api) => api.post(`${API}/sweep`, {});
 function reason(e) {
@@ -129,6 +130,7 @@ function Graveyard() {
 	const [selected, setSelected] = useState(null);
 	const [sweep, setSweep] = useState(null);
 	const [nodes, setNodes] = useState({});
+	const [overnight, setOvernight] = useState([]);
 	const load = useCallback(async () => {
 		try {
 			const [grave, n] = await Promise.all([getGraveyard(apiRef.current), countReview(apiRef.current)]);
@@ -137,6 +139,7 @@ function Graveyard() {
 			const refuted = grave.claims.filter((r) => r.state === "REFUTED").slice(0, NODE_READS);
 			const found = await Promise.all(refuted.map((r) => getClaim(apiRef.current, r.claim_id).then((d) => [r.claim_id, failingTest(d)]).catch(() => [r.claim_id, null])));
 			setNodes(Object.fromEntries(found.filter((f) => f[1] !== null)));
+			setOvernight(await getObituary(apiRef.current).catch(() => []));
 			badgeRef.current(Math.min(n, 99));
 		} catch {
 			setFailed(true);
@@ -213,9 +216,30 @@ function Graveyard() {
 			}) : loaded && !failed && !rows.length ? /* @__PURE__ */ jsx(EmptyState, {
 				icon: null,
 				title: EMPTY_GRAVEYARD
-			}) : /* @__PURE__ */ jsx("div", {
+			}) : /* @__PURE__ */ jsxs("div", {
 				className: "oss-page",
-				children: groups.map((g) => /* @__PURE__ */ jsxs("section", {
+				children: [overnight.length ? /* @__PURE__ */ jsxs("section", {
+					"aria-label": "Died overnight",
+					children: [/* @__PURE__ */ jsx("div", {
+						className: "oss-month",
+						children: "Died overnight"
+					}), /* @__PURE__ */ jsx("ul", {
+						className: "oss-ul",
+						role: "list",
+						"aria-label": "Died overnight",
+						children: overnight.map((d) => /* @__PURE__ */ jsxs("li", {
+							className: "oss-grave",
+							role: "listitem",
+							children: [/* @__PURE__ */ jsx(Chip, { state: d.state }), /* @__PURE__ */ jsxs("div", {
+								className: "oss-text",
+								children: [/* @__PURE__ */ jsx("div", { children: d.recorded_text }), /* @__PURE__ */ jsxs("div", {
+									className: "oss-meta",
+									children: [d.reason, d.killed_by ? ` · ${short(d.killed_by)}` : ""]
+								})]
+							})]
+						}, d.claim_id))
+					})]
+				}) : null, groups.map((g) => /* @__PURE__ */ jsxs("section", {
 					"aria-label": g.month,
 					children: [/* @__PURE__ */ jsx("div", {
 						className: "oss-month",
@@ -245,7 +269,7 @@ function Graveyard() {
 							}, r.claim_id);
 						})
 					})]
-				}, g.month))
+				}, g.month))]
 			})
 		]
 	});

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as sdk from '@kirocrew/app-sdk'
 import { useAppApi, useAppInfo, useNavBadge } from '@kirocrew/app-sdk'
 import { Btn, EmptyState, PageHeader, Skeleton } from '@kirocrew/app-sdk/ui'
-import { countReview, failingTest, getClaim, getGraveyard, reason, startSweep, type GraveRow } from './api'
+import { countReview, failingTest, getClaim, getGraveyard, getObituary, reason, startSweep, type DeathRow, type GraveRow } from './api'
 import { Chip } from './Chip'
 import { Banner, Styles, useRootClass } from './Surface'
 import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD } from './copy'
@@ -53,6 +53,7 @@ export default function Graveyard() {
   const [selected, setSelected] = useState<string | null>(null)
   const [sweep, setSweep] = useState<string | null>(null)
   const [nodes, setNodes] = useState<Record<string, string>>({})
+  const [overnight, setOvernight] = useState<DeathRow[]>([])
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +71,9 @@ export default function Graveyard() {
         ),
       )
       setNodes(Object.fromEntries(found.filter((f): f is [string, string] => f[1] !== null)))
+      // "Died overnight" reads GET /obituary, the same rows the file lists. A failed read leaves the section absent,
+      // as an empty window does; the page's banner stays about the Graveyard list.
+      setOvernight(await getObituary(apiRef.current).catch(() => [] as DeathRow[]))
       // useNavBadge takes a number; the largest the badge can show is 99 (see the hand-back on "99+").
       badgeRef.current(Math.min(n, 99))
     } catch {
@@ -129,6 +133,25 @@ export default function Graveyard() {
         <EmptyState icon={null} title={EMPTY_GRAVEYARD} />
       ) : (
         <div className="oss-page">
+          {overnight.length ? (
+            <section aria-label="Died overnight">
+              <div className="oss-month">Died overnight</div>
+              <ul className="oss-ul" role="list" aria-label="Died overnight">
+                {overnight.map((d) => (
+                  <li key={d.claim_id} className="oss-grave" role="listitem">
+                    <Chip state={d.state} />
+                    <div className="oss-text">
+                      <div>{d.recorded_text}</div>
+                      <div className="oss-meta">
+                        {d.reason}
+                        {d.killed_by ? ` · ${short(d.killed_by)}` : ''}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {groups.map((g) => (
             <section key={g.month} aria-label={g.month}>
               <div className="oss-month">{g.month}</div>

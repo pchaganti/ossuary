@@ -5,6 +5,7 @@
 //   GET  /graveyard         the Graveyard
 //   POST /sweep             Run sweep now
 //   GET  /pending-filter    the file menu item's path, read once
+//   GET  /obituary          the Graveyard's "Died overnight" section, the last 24 hours
 // plus the host's GET /api/status for the auto-approve badge.
 import type { AppApi } from '@kirocrew/app-sdk'
 import { API } from './copy'
@@ -88,6 +89,16 @@ export interface GraveRow {
   settled_at: string | null
 }
 
+// One row of GET /obituary: the same deaths, for the same window, that memory/OBITUARY.md lists.
+export interface DeathRow {
+  claim_id: string
+  recorded_text: string
+  state: string
+  killed_by: string | null
+  reason: string
+  first_seen: string
+}
+
 export const MAX_CLAIMS = 200
 
 const qs = (o: Record<string, string | number | undefined>) =>
@@ -114,6 +125,7 @@ export function failingTest(d: ClaimDetail): string | null {
 export const getClaim = (api: AppApi, id: string) => api.get<ClaimDetail>(`${API}/claims/${encodeURIComponent(id)}`)
 export const recheck = (api: AppApi, id: string) =>
   api.post<{ job_id?: string; state?: string }>(`${API}/recheck`, { claim_id: id })
+export const getObituary = (api: AppApi) => api.get<DeathRow[]>(`${API}/obituary`)
 export const getGraveyard = (api: AppApi) => api.get<{ claims: GraveRow[] }>(`${API}/graveyard`)
 export const startSweep = (api: AppApi) => api.post<{ started: boolean; job_id: string }>(`${API}/sweep`, {})
 export const pendingFilter = (api: AppApi) => api.get<{ path: string | null }>(`${API}/pending-filter`)

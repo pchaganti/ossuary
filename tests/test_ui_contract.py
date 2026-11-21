@@ -166,3 +166,11 @@ def test_checks_page_selects_the_chip_by_class_and_carries_the_first_pass_marks(
     assert "[data-state]');" not in page
     for check in [f"A{n}" for n in range(1, 8)] + [f"B{n}" for n in range(1, 5)]:
         assert re.search(rf"\| {check} \| (PASS|FAIL|BLOCKED) \|", page), check
+
+
+def test_graveyard_died_overnight_reads_the_obituary_route_and_is_absent_when_empty():
+    g = (SRC / "Graveyard.tsx").read_text()
+    assert '<div className="oss-month">Died overnight</div>' in g
+    assert "{overnight.length ? (" in g and "getObituary(apiRef.current)" in g
+    assert "<Chip state={d.state} />" in g and 'className="oss-grave"' in g
+    assert "api.get<DeathRow[]>(`${API}/obituary`)" in (SRC / "api.ts").read_text()

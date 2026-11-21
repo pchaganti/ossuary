@@ -26,11 +26,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import recall, sweep, trace_store, validity
+from . import obituary, recall, sweep, trace_store, validity
 
 log = logging.getLogger(__name__)
 
 SWEEP_JOB = "nightly-revalidation"
+APP_NAME = "ossuary"
+# The host stores an app cron as `<app>/<name>` (the host's apps/bridges_crons.py `_cron_defs_from_manifest`, through
+# apps/bridges_sources.py `_namespace`), so the job the manifest calls nightly-revalidation is listed under this name.
+HOST_SWEEP_JOB = f"{APP_NAME}/{SWEEP_JOB}"
 JOB_KIND = "revalidate"
 PENDING_FILE = "pending-filter.json"
 GRAVEYARD_EXCLUDED = ("VALID", "QUARANTINED")
@@ -322,9 +326,9 @@ def make_sweep(deps):
             cron = getattr(ctx, "cron", None)
             if cron is None:
                 return _error(deps, 409, "cron is off for this app")
-            job = next((j for j in cron.list_jobs() if getattr(j, "name", None) == SWEEP_JOB), None)
+            job = next((j for j in cron.list_jobs() if getattr(j, "name", None) == HOST_SWEEP_JOB), None)
             if job is None:
-                return _error(deps, 409, f"the {SWEEP_JOB} job is not registered")
+                return _error(deps, 409, f"the {HOST_SWEEP_JOB} job is not registered")
             try:
                 started = await cron.run_job_async(job.id)
             except PermissionError as exc:
@@ -336,6 +340,56 @@ def make_sweep(deps):
             log.exception("ossuary: POST sweep failed")
             return _error(deps, 500, f"{type(exc).__name__}: {exc}")
     return run_sweep_now
+
+
+# ---------------------------------------------------------------- the obituary (one implementation, two shapes)
+def _repo_or_none(ctx):
+    try:
+        return str(_repo(ctx))
+    except trace_store.RepoNotConfigured:
+        return None
+
+
+def make_obituary_write(deps):
+    async def write_obituary(request, ctx):
+        try:
+            body = await _body(request)
+            since, until = obituary.window(body.get("since"), body.get("until"))
+            data_dir = _data_dir(ctx)
+            repo = _repo_or_none(ctx)
+            if repo is None and data_dir is None:
+                return _no_data_dir(deps)
+            conn = _read_conn(deps, ctx)
+
+            def run():
+                if conn is None:
+                    path = obituary.target(repo, data_dir)
+                    obituary.write_atomic(path, obituary.to_markdown([], since, until))
+                    return {"path": str(path), "deaths": 0, "since": since, "until": until}
+                return obituary.write(conn, since, until, repo_path=repo, data_dir=data_dir)
+            return deps.respond(await asyncio.to_thread(run), 200)
+        except obituary.WindowError as exc:
+            return _error(deps, 400, str(exc))
+        except Exception as exc:
+            log.exception("ossuary: POST obituary failed")
+            return _error(deps, 500, f"{type(exc).__name__}: {exc}")
+    return write_obituary
+
+
+def make_obituary_read(deps):
+    async def read_obituary(request, ctx):
+        try:
+            q = request.query
+            since, until = obituary.window(q.get("since") or None, q.get("until") or None)
+            conn = _read_conn(deps, ctx)
+            entries = [] if conn is None else obituary.deaths(conn, since, until)
+            return deps.respond([obituary.public(e) for e in entries], 200)
+        except obituary.WindowError as exc:
+            return _error(deps, 400, str(exc))
+        except Exception as exc:
+            log.exception("ossuary: GET obituary failed")
+            return _error(deps, 500, f"{type(exc).__name__}: {exc}")
+    return read_obituary
 
 
 def _no_data_dir(deps):
@@ -499,5 +553,7 @@ def register_routes(ctx, *, respond=None) -> list:
         Route("POST", "/claims-for", make_claims_for(deps)),
         Route("POST", "/lesson", make_lesson(deps)),
         Route("GET", "/pending-filter", make_pending_filter(deps)),
+        Route("POST", "/obituary", make_obituary_write(deps)),
+        Route("GET", "/obituary", make_obituary_read(deps)),
     ]
 

@@ -10,10 +10,10 @@ import json
 import logging
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import trace_store, validity
+from . import obituary, trace_store, validity
 
 log = logging.getLogger(__name__)
 
@@ -149,13 +149,37 @@ def _write_summary(data_dir, summary: dict) -> None:
     os.replace(tmp, path)
 
 
+def _previous_start(data_dir) -> str | None:
+    try:
+        got = json.loads((Path(data_dir) / SUMMARY_FILE).read_text(encoding="utf-8")).get("started_at")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return got if isinstance(got, str) and got else None
+
+
+def _render_obituary(store_path, repo_path, data_dir, since: str, until: str) -> dict:
+    """The step after sweep-last.json. Any failure is returned as {"error": ...} and logged, never raised."""
+    try:
+        conn = _open(store_path)
+        try:
+            return obituary.write(conn, since, until, repo_path=repo_path, data_dir=data_dir)
+        finally:
+            conn.close()
+    except Exception as exc:  # a render failure must not fail the sweep
+        log.exception("ossuary: rendering the obituary after the sweep failed")
+        return {"error": f"{type(exc).__name__}: {exc}", "since": since, "until": until}
+
+
 def run_sweep(store_path, repo_path, data_dir, *, python=None) -> dict:
     """Check every live claim at HEAD, deep-check claims whose cited test changed, write lessons for new deaths.
 
     Raises SweepError, checking nothing, when HEAD cannot be read. A claim that raises is recorded in the
-    summary's `errors` and does not stop the others. Writes `<data_dir>/sweep-last.json` and returns it.
+    summary's `errors` and does not stop the others. Writes `<data_dir>/sweep-last.json`, then renders the obituary
+    for the window since the previous sweep started (`backend/obituary.py`) and records its result under `obituary`
+    in the same file. A render failure is recorded there and never fails the run.
     """
     started = _now()
+    previous = _previous_start(data_dir)
     try:
         head = validity.GitSession(repo_path).head()
     except Exception as exc:
@@ -197,5 +221,10 @@ def run_sweep(store_path, repo_path, data_dir, *, python=None) -> dict:
         "deep_checked": len(deep), "newly_dead": len(died), "died": died,
         "lessons_written": lessons, "errors": errors,
     }
+    _write_summary(data_dir, summary)
+    # The obituary window starts at the previous sweep's start, or 24 hours back on the first run.
+    since = previous if previous and previous < summary["finished_at"] else trace_store.utc_timestamp(
+        datetime.fromisoformat(started.replace("Z", "+00:00")) - timedelta(hours=24))
+    summary["obituary"] = _render_obituary(store_path, repo_path, data_dir, since, summary["finished_at"])
     _write_summary(data_dir, summary)
     return summary

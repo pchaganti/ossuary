@@ -32,13 +32,13 @@ def env(tmp_path):
 
 # ---- registration shape --------------------------------------------------------
 
-def test_register_routes_returns_the_nine_routes_with_relative_paths(env):
+def test_register_routes_returns_the_eleven_routes_with_relative_paths(env):
     repo, data = env
     table = routes.register_routes(make_ctx(data))
     assert [(r.method, r.path) for r in table] == [
         ("POST", "/recall-ticket"), ("GET", "/claims"), ("GET", "/claims/{claim_id}"), ("GET", "/graveyard"),
         ("POST", "/recheck"), ("POST", "/sweep"), ("POST", "/claims-for"), ("POST", "/lesson"),
-        ("GET", "/pending-filter")]
+        ("GET", "/pending-filter"), ("POST", "/obituary"), ("GET", "/obituary")]
     import inspect
     assert all(inspect.iscoroutinefunction(r.handler) for r in table)
 
@@ -154,7 +154,7 @@ def test_recheck_unknown_or_missing_claim(env):
 
 def test_4_sweep_409_when_the_job_is_missing_or_busy_or_not_owned_and_200_when_started(env):
     repo, data = env
-    job = SimpleNamespace(id="a1b2c3d4", name="nightly-revalidation")
+    job = SimpleNamespace(id="a1b2c3d4", name="ossuary/nightly-revalidation")
     assert call(make_ctx(data, cron=None), "POST", "/sweep").status == 409
     missing = call(make_ctx(data, cron=Cron(jobs=[])), "POST", "/sweep")
     assert missing.status == 409 and "not registered" in missing.body["error"]
@@ -216,7 +216,7 @@ def test_8_every_handler_answers_json_including_error_paths(tmp_path):
     for (method, path), h in handlers(ctx).items():
         import asyncio
         r = asyncio.run(h(Request(raw="{broken", match={"claim_id": "x"}), ctx))
-        assert isinstance(r.body, dict), (method, path)
+        assert isinstance(r.body, (dict, list)), (method, path)  # GET /obituary answers a JSON list
         json.dumps(r.body)
 
 
@@ -294,7 +294,7 @@ def test_9_a_lesson_write_that_raises_is_logged_and_fails_nothing(env, server, m
     assert summary["errors"] == {}
     assert r.status == 200 and r.body["written"] is False and "OSError" in r.body["error"]
     assert "writing the lesson" in caplog.text and "POST lesson failed" in caplog.text
-    job = SimpleNamespace(id="j1", name="nightly-revalidation")
+    job = SimpleNamespace(id="j1", name="ossuary/nightly-revalidation")
     assert call(make_ctx(data, cron=Cron(jobs=[job])), "POST", "/sweep").status == 200
 
 
@@ -368,7 +368,7 @@ def test_10_graveyard_excludes_valid_and_quarantined_and_shows_the_replacement(e
 # ---- 7: no host SDK outside the hook modules -----------------------------------
 
 def test_7_no_kiro_crew_in_the_engine_or_store():
-    for name in ("api.py", "validity.py", "trace_store.py", "recall.py", "sweep.py", "routes.py", "hooks.py"):
+    for name in ("api.py", "validity.py", "trace_store.py", "recall.py", "sweep.py", "obituary.py", "routes.py", "hooks.py"):
         p = ROOT / "backend" / name
         if p.exists():
             assert "kiro_crew" not in p.read_text(), name
@@ -449,4 +449,4 @@ def test_the_hook_modules_import_under_the_gateway_interpreter(tmp_path):
             "from backend import routes; print(sys.version.split()[0], len(routes.register_routes(object())))\n")
     out = subprocess.run([str(GATEWAY_PY), "-I", "-c", code, str(ROOT)], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.split() == ["3.12.16", "9"]
+    assert out.stdout.split() == ["3.12.16", "11"]
