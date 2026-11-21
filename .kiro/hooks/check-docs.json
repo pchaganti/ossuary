@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "check-docs",
+      "trigger": "PostFileSave",
+      "matcher": "\\.md$",
+      "action": { "type": "command", "command": "python3 scripts/check_docs.py" },
+      "timeout": 30
+    }
+  ]
+}
