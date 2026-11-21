@@ -1,0 +1,6 @@
+tests/test_service.py::test_pay_returns_a_receipt_for_the_amount
+tests/test_service.py::test_each_payment_gets_its_own_reference
+tests/test_service.py::test_receipts_are_kept_in_order
+tests/test_service.py::test_total_paid_sums_the_receipts
+tests/test_service.py::test_pay_rejects_an_amount_that_is_not_positive
+tests/test_service.py::test_pay_rejects_an_amount_that_is_not_whole_cents
