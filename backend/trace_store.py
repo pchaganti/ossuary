@@ -617,7 +617,7 @@ QUERIES = {
     "Q13": "SELECT * FROM claims WHERE repo_id = ? AND claim_id < ? ORDER BY claim_id DESC LIMIT ?",
     "Q14": "SELECT * FROM evidence WHERE claim_id = ? ORDER BY evidence_id",
     "Q15": "SELECT * FROM tickets WHERE path_hash = ?",
-    "Q16": "SELECT digest FROM ledger_seals ORDER BY seq DESC LIMIT 1",
+    "Q16": "SELECT digest FROM ledger_seals WHERE seq = (SELECT max(seq) FROM ledger_seals)",
     "Q17": "SELECT max(check_id) FROM checks WHERE claim_id = ?",
 }
 

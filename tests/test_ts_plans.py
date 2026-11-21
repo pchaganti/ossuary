@@ -23,7 +23,7 @@ EXPECTED = {
     "Q13": ("claims", "idx_claims_repo_claim"),
     "Q14": ("evidence", "idx_evidence_claim"),
     "Q15": ("tickets", "sqlite_autoindex_tickets_1"),
-    "Q16": ("ledger_seals", None),
+    "Q16": ("ledger_seals", "USING INTEGER PRIMARY KEY (rowid=?)"),
     "Q17": ("checks", "idx_checks_claim"),
 }
 
@@ -53,10 +53,6 @@ def test_query_plan(conn, qid):
         # json_each cannot be indexed: narrow by repository, then a linear scan of each claim's array.
         assert re.search(r"SEARCH c USING (COVERING )?INDEX idx_claims_\w+ \(repo_id=\?", lines[0]), text
         assert "SCAN j VIRTUAL TABLE" in text
-    elif qid == "Q16":
-        # Design 9 states "rowid order, no sort": a reverse rowid walk stopped by LIMIT 1. See the
-        # report: this conflicts with R14.1's "no SCAN" wording and is left for a spec decision.
-        assert lines == ["SCAN ledger_seals"]
     else:
         assert index in text, text
         assert not re.search(r"\bSCAN (\w+ )?(" + table + r"|[a-z])\b(?! VIRTUAL)", text), text

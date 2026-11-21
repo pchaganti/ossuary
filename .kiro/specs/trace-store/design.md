@@ -291,7 +291,7 @@ canonical_row = JSON of {sealed column: value} with sorted keys,
                 separators "," and ":", ensure_ascii=False
 ```
 
-The previous digest comes from `SELECT digest FROM ledger_seals ORDER BY seq DESC LIMIT 1` (Q16), read inside the write transaction, so the chain is linear because writes are serial.
+The previous digest comes from `SELECT digest FROM ledger_seals WHERE seq = (SELECT max(seq) FROM ledger_seals)` (Q16), read inside the write transaction, so the chain is linear because writes are serial.
 
 ### 8.2 `verify_integrity(conn, *, deep=False) -> IntegrityReport`
 
@@ -334,7 +334,7 @@ Plans were checked on a scratch schema with the same indexes. The actual asserti
 | Q13 | `SELECT * FROM claims WHERE repo_id = ? AND claim_id < ? ORDER BY claim_id DESC LIMIT ?` | Inspector list, newest first | `idx_claims_repo_claim (repo_id=? AND claim_id<?)`, no sort |
 | Q14 | `SELECT * FROM evidence WHERE claim_id = ? ORDER BY evidence_id` | Inspector | `idx_evidence_claim` |
 | Q15 | `SELECT * FROM tickets WHERE path_hash = ?` | recall, `PreToolUse` | `sqlite_autoindex_tickets_1` |
-| Q16 | `SELECT digest FROM ledger_seals ORDER BY seq DESC LIMIT 1` | every sealed insert | rowid order, no sort |
+| Q16 | `SELECT digest FROM ledger_seals WHERE seq = (SELECT max(seq) FROM ledger_seals)` | every sealed insert | `SEARCH ledger_seals USING INTEGER PRIMARY KEY (rowid=?)`; the `max(seq)` subquery is answered from the end of the rowid b-tree. Rewritten from `ORDER BY seq DESC LIMIT 1`, whose plan reads as `SCAN ledger_seals` and broke R14.1 |
 | Q17 | `SELECT max(check_id) FROM checks WHERE claim_id = ?` | `check_id` allocation | `SEARCH ... USING COVERING INDEX idx_checks_claim (claim_id=?)` |
 
 Q12 is the one query with no real index. `scope_paths` is a JSON array, and a b-tree cannot index inside it. The plan narrows by repository first, then scans each remaining claim's array. That is acceptable up to a few thousand claims per repository. The escape hatch is an insert-only `claim_scopes(claim_id, path)` table with an index on `(path, claim_id)`, written in the claim's transaction. It is deferred, and it is a purely additive migration if needed.
