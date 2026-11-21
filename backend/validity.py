@@ -1,0 +1,446 @@
+"""The validity engine: does a recorded claim still hold at the current HEAD?
+
+Five outcomes: VALID, STALE, REFUTED, GONE, UNVERIFIABLE. Every anchor is
+evaluated, findings are collected, then ranked once by `rank_outcome`.
+Anything the engine could not read is UNRESOLVED, and one UNRESOLVED anchor
+withholds VALID. The engine computes; the store inserts.
+
+`rerun_tests` defaults to false. A test run costs seconds where the static
+checks cost milliseconds, executes repository code, depends on the interpreter
+and its plugins, can be flaky, and its result is then fixed at that HEAD by the
+check-identity rule. Recall never passes it.
+
+Spec: .kiro/specs/validity-engine/. Standard library only.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from typing import NamedTuple, Protocol
+
+from . import trace_store
+
+LOCATOR_VERSION = 1
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
+MAX_DETAIL_BYTES = 64 * 1024
+
+
+# ---------------------------------------------------------------- types
+
+class Outcome(StrEnum):
+    VALID = "VALID"
+    STALE = "STALE"
+    REFUTED = "REFUTED"
+    GONE = "GONE"
+    UNVERIFIABLE = "UNVERIFIABLE"
+
+
+class Verdict(StrEnum):
+    MATCH = "MATCH"
+    RESOLVED = "RESOLVED"
+    PASSED = "PASSED"
+    CONTEXT = "CONTEXT"
+    DRIFT = "DRIFT"
+    GONE = "GONE"
+    REFUTED = "REFUTED"
+    UNRESOLVED = "UNRESOLVED"
+
+
+NEUTRAL = frozenset({Verdict.MATCH, Verdict.RESOLVED, Verdict.PASSED, Verdict.CONTEXT})
+
+
+class Reason(StrEnum):
+    SHALLOW = "SHALLOW"
+    RECORDED_OBJECT_MISSING = "RECORDED_OBJECT_MISSING"
+    TREE_UNREADABLE = "TREE_UNREADABLE"
+    SOURCE_UNREADABLE = "SOURCE_UNREADABLE"
+    FILE_ABSENT = "FILE_ABSENT"
+    SYMBOL_NOT_FOUND = "SYMBOL_NOT_FOUND"
+    UNSUPPORTED_LANGUAGE = "UNSUPPORTED_LANGUAGE"
+    UNSUPPORTED_SYMBOL = "UNSUPPORTED_SYMBOL"
+    CAP_EXCEEDED = "CAP_EXCEEDED"
+    TOO_LARGE = "TOO_LARGE"
+    TYPE_CHANGED = "TYPE_CHANGED"
+    NO_REPO_EVIDENCE = "NO_REPO_EVIDENCE"
+    UNSUPPORTED_KIND = "UNSUPPORTED_KIND"
+    NO_ANCHORS = "NO_ANCHORS"
+    NOT_RERUN = "NOT_RERUN"
+    SPAN_DECIDES = "SPAN_DECIDES"
+    TEST_NOT_FOUND = "TEST_NOT_FOUND"
+    UNSUPPORTED_TEST_FRAMEWORK = "UNSUPPORTED_TEST_FRAMEWORK"
+    TEST_TIMEOUT = "TEST_TIMEOUT"
+    TEST_COLLECTION_ERROR = "TEST_COLLECTION_ERROR"
+    TEST_ERROR = "TEST_ERROR"
+    TEST_SKIPPED = "TEST_SKIPPED"
+    TEST_NOT_COLLECTED = "TEST_NOT_COLLECTED"
+    TEST_USAGE_ERROR = "TEST_USAGE_ERROR"
+    TEST_INTERNAL_ERROR = "TEST_INTERNAL_ERROR"
+    TEST_NO_REPORT = "TEST_NO_REPORT"
+    TEST_INTERPRETER = "TEST_INTERPRETER"
+    # first-change availability
+    RECORDED_COMMIT_MISSING = "RECORDED_COMMIT_MISSING"
+    NO_COMMIT_IN_RANGE = "NO_COMMIT_IN_RANGE"
+    GIT_ERROR = "GIT_ERROR"
+    TIMEOUT = "TIMEOUT"
+
+
+class DetailMismatch(ValueError):
+    """A stored detail whose findings do not rank to the stored outcome."""
+
+
+class FactUnavailable(Exception):
+    """A per-anchor fact git could not supply. Always becomes UNRESOLVED, never MATCH."""
+
+    def __init__(self, reason: Reason, git_error: str | None = None):
+        super().__init__(reason)
+        self.reason, self.git_error = reason, git_error
+
+
+@dataclass(frozen=True, slots=True)
+class FirstChange:
+    commit: str | None
+    committed_at: str | None = None
+    subject: str | None = None
+    unavailable: Reason | None = None
+
+    def to_json(self):
+        return {"commit": self.commit, "committed_at": self.committed_at, "subject": self.subject,
+                "unavailable": self.unavailable}
+
+    @classmethod
+    def from_json(cls, d):
+        return None if d is None else cls(d["commit"], d["committed_at"], d["subject"],
+                                          Reason(d["unavailable"]) if d["unavailable"] else None)
+
+
+@dataclass(frozen=True, slots=True)
+class TestRun:
+    __test__ = False  # not a pytest class
+    node: str
+    argv: tuple
+    exit_code: int | None
+    passed: int | None
+    failed: int | None
+    errors: int | None
+    skipped: int | None
+    duration_ms: int
+    timed_out: bool
+    output_digest: str
+    output_bytes: int
+    excerpt: str
+
+    def to_json(self):
+        d = {k: getattr(self, k) for k in self.__slots__ if k != "__test__"}
+        d["argv"] = list(self.argv)
+        return d
+
+    @classmethod
+    def from_json(cls, d):
+        return cls(**{**d, "argv": tuple(d["argv"])})
+
+
+@dataclass(frozen=True, slots=True)
+class AnchorFinding:
+    anchor_id: str | None
+    kind: str
+    verdict: Verdict
+    reason: Reason | None = None
+    path: str | None = None
+    symbol: str | None = None
+    test_node: str | None = None
+    recorded: str | None = None
+    current: str | None = None
+    first_change: FirstChange | None = None
+    run_ref: str | None = None
+    located: tuple | None = None
+    candidates: int | None = None
+    git_error: str | None = None
+    demoted_by: str | None = None
+
+    def to_json(self):
+        return {"anchor_id": self.anchor_id, "kind": self.kind, "verdict": self.verdict, "reason": self.reason,
+                "path": self.path, "symbol": self.symbol, "test_node": self.test_node, "recorded": self.recorded,
+                "current": self.current, "first_change": self.first_change.to_json() if self.first_change else None,
+                "run_ref": self.run_ref, "located": list(self.located) if self.located else None,
+                "candidates": self.candidates, "git_error": self.git_error, "demoted_by": self.demoted_by}
+
+    @classmethod
+    def from_json(cls, d):
+        return cls(anchor_id=d["anchor_id"], kind=d["kind"], verdict=Verdict(d["verdict"]),
+                   reason=Reason(d["reason"]) if d["reason"] else None, path=d["path"], symbol=d["symbol"],
+                   test_node=d["test_node"], recorded=d["recorded"], current=d["current"],
+                   first_change=FirstChange.from_json(d["first_change"]), run_ref=d["run_ref"],
+                   located=tuple(d["located"]) if d["located"] else None, candidates=d["candidates"],
+                   git_error=d["git_error"], demoted_by=d["demoted_by"])
+
+
+def _finding_key(f: AnchorFinding):
+    return (f.anchor_id is None, f.anchor_id or "")
+
+
+@dataclass(frozen=True, slots=True)
+class CheckDetail:
+    head: str
+    recorded_commit: str
+    shallow: bool
+    rerun_tests: bool
+    findings: tuple
+    decisive: tuple
+    runs: tuple = ()
+    recorded_is_ancestor: bool | None = None
+    locator_version: int = LOCATOR_VERSION
+    truncated: bool = False
+    v: int = 1
+
+    def to_json(self, outcome: Outcome) -> dict:
+        """The stored form. `outcome` is written beside the findings and must be their rank."""
+        if Outcome(outcome) != rank_outcome(self.findings):
+            raise DetailMismatch(f"outcome {outcome} is not the rank of these findings")
+        doc = self._doc(self.findings, self.runs, self.truncated)
+        if len(json.dumps(doc, separators=(",", ":"))) > MAX_DETAIL_BYTES:
+            runs = tuple(replace(r, excerpt="") for r in self.runs)
+            doc = self._doc(self.findings, runs, True)
+            if len(json.dumps(doc, separators=(",", ":"))) > MAX_DETAIL_BYTES:
+                findings = tuple(replace(f, first_change=replace(f.first_change, subject=None)) if f.first_change else f
+                                 for f in self.findings)
+                doc = self._doc(findings, runs, True)
+        return doc
+
+    def _doc(self, findings, runs, truncated):
+        return {"v": self.v, "head": self.head, "recorded_commit": self.recorded_commit,
+                "recorded_is_ancestor": self.recorded_is_ancestor, "shallow": self.shallow,
+                "rerun_tests": self.rerun_tests, "locator_version": self.locator_version,
+                "findings": [f.to_json() for f in findings], "decisive": list(self.decisive),
+                "runs": [r.to_json() for r in runs], "truncated": truncated}
+
+    @classmethod
+    def from_json(cls, d, outcome) -> "CheckDetail":
+        if isinstance(d, str):
+            d = json.loads(d)
+        findings = tuple(AnchorFinding.from_json(f) for f in d["findings"])
+        if rank_outcome(findings) != Outcome(outcome):
+            raise DetailMismatch(f"stored outcome {outcome} disagrees with its findings ({rank_outcome(findings)})")
+        return cls(head=d["head"], recorded_commit=d["recorded_commit"], shallow=d["shallow"],
+                   rerun_tests=d["rerun_tests"], findings=findings, decisive=tuple(d["decisive"]),
+                   runs=tuple(TestRun.from_json(r) for r in d["runs"]), recorded_is_ancestor=d["recorded_is_ancestor"],
+                   locator_version=d["locator_version"], truncated=d["truncated"], v=d["v"])
+
+
+class ValidationResult(NamedTuple):
+    outcome: Outcome
+    detail: CheckDetail
+
+
+# ---------------------------------------------------------------- ranking
+
+_ORDER = (  # most severe first
+    (Verdict.GONE, Outcome.GONE),
+    (Verdict.REFUTED, Outcome.REFUTED),
+    (Verdict.DRIFT, Outcome.STALE),
+    (Verdict.UNRESOLVED, Outcome.UNVERIFIABLE),
+)
+
+
+def rank_outcome(findings) -> Outcome:
+    """The only place the ranking exists. A function of the set of verdicts, so row order cannot matter."""
+    if not findings:
+        return Outcome.UNVERIFIABLE  # never VALID from nothing
+    seen = {f.verdict for f in findings}
+    for verdict, outcome in _ORDER:
+        if verdict in seen:
+            return outcome
+    return Outcome.VALID
+
+
+def decisive_ids(findings, outcome: Outcome) -> tuple:
+    if outcome is Outcome.VALID:
+        return ()
+    verdict = next(v for v, o in _ORDER if o is outcome)
+    return tuple(sorted(f.anchor_id for f in findings if f.verdict is verdict and f.anchor_id is not None))
+
+
+def apply_precedence(findings, anchors) -> tuple:
+    """A symbol_span decides its path: demote path_blob DRIFT on a path that also carries a span. Nothing else changes."""
+    span_on = {}
+    for a in anchors:
+        if a.kind == "symbol_span" and a.path is not None:
+            span_on.setdefault(a.path, a.anchor_id)
+    out = []
+    for f in findings:
+        if f.kind == "path_blob" and f.verdict is Verdict.DRIFT and f.path in span_on:
+            f = replace(f, verdict=Verdict.CONTEXT, reason=Reason.SPAN_DECIDES, demoted_by=span_on[f.path], first_change=None)
+        out.append(f)
+    return tuple(out)
+
+
+# ---------------------------------------------------------------- facts the core reads
+
+@dataclass(frozen=True, slots=True)
+class TreeEntry:
+    mode: str
+    type: str
+    sha: str
+
+
+class Facts(Protocol):
+    """Per-session facts at one HEAD. GitSession implements it; tests use a dictionary-backed fake."""
+
+    def shallow(self) -> bool: ...
+    def tree_entry(self, path: str) -> TreeEntry | None: ...   # None: absent. FactUnavailable: unreadable
+    def object_exists(self, sha: str) -> bool: ...
+    def read_blob(self, sha: str) -> bytes: ...
+    def first_change(self, commit: str, path: str) -> FirstChange: ...
+    def run_test(self, node: str): ...                         # -> (Verdict, Reason | None, TestRun | None)
+
+
+@dataclass(frozen=True, slots=True)
+class Located:
+    start: int
+    end: int
+    sha: str
+    candidates: int = 1
+
+
+class Locator(Protocol):
+    def locate(self, path: str, source: bytes, symbol: str): ...          # -> Located | Reason
+    def resolve_test(self, path: str, source: bytes, parts: tuple) -> bool: ...
+
+
+# ---------------------------------------------------------------- per-anchor dispatch
+
+def _unresolved(a, reason, **kw):
+    return AnchorFinding(a.anchor_id, a.kind, Verdict.UNRESOLVED, reason, path=a.path, symbol=a.symbol,
+                         test_node=a.test_node, **kw)
+
+
+def _eval_path_blob(a, facts: Facts):
+    base = dict(path=a.path, recorded=a.blob_sha)
+    if facts.shallow():
+        return _unresolved(a, Reason.SHALLOW, recorded=a.blob_sha)
+    try:
+        entry = facts.tree_entry(a.path)
+    except FactUnavailable as fu:
+        return _unresolved(a, fu.reason, recorded=a.blob_sha, git_error=fu.git_error)
+    if entry is None:
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.GONE, Reason.FILE_ABSENT, **base)
+    if entry.type != "blob":
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.GONE, Reason.TYPE_CHANGED, current=entry.sha, **base)
+    try:
+        exists = facts.object_exists(a.blob_sha)
+    except FactUnavailable as fu:
+        return _unresolved(a, fu.reason, recorded=a.blob_sha, current=entry.sha, git_error=fu.git_error)
+    if not exists:  # checked before the hashes are compared: a pruned object is never proof
+        return _unresolved(a, Reason.RECORDED_OBJECT_MISSING, recorded=a.blob_sha, current=entry.sha)
+    if entry.sha != a.blob_sha:
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.DRIFT, current=entry.sha, **base)
+    return AnchorFinding(a.anchor_id, a.kind, Verdict.MATCH, current=entry.sha, **base)
+
+
+def _source_at(a_path, facts: Facts):
+    """(source bytes, blob sha) at HEAD, or a Reason."""
+    try:
+        entry = facts.tree_entry(a_path)
+    except FactUnavailable as fu:
+        return fu
+    if entry is None:
+        return Reason.FILE_ABSENT
+    if entry.type != "blob":
+        return Reason.TYPE_CHANGED
+    try:
+        src = facts.read_blob(entry.sha)
+    except FactUnavailable as fu:
+        return fu
+    if len(src) > MAX_SOURCE_BYTES:
+        return Reason.TOO_LARGE
+    return src, entry.sha
+
+
+def _eval_symbol_span(a, facts: Facts, locator: Locator):
+    if facts.shallow():
+        return _unresolved(a, Reason.SHALLOW, recorded=a.span_sha)
+    got = _source_at(a.path, facts)
+    if isinstance(got, FactUnavailable):
+        return _unresolved(a, got.reason, recorded=a.span_sha, git_error=got.git_error)
+    if isinstance(got, Reason):
+        return _unresolved(a, got, recorded=a.span_sha)
+    src, _ = got
+    hit = locator.locate(a.path, src, a.symbol)
+    if not isinstance(hit, Located):
+        return _unresolved(a, hit, recorded=a.span_sha)
+    kw = dict(path=a.path, symbol=a.symbol, recorded=a.span_sha, current=hit.sha, located=(hit.start, hit.end),
+              candidates=hit.candidates)
+    verdict = Verdict.MATCH if hit.sha == a.span_sha else Verdict.DRIFT
+    return AnchorFinding(a.anchor_id, a.kind, verdict, **kw)
+
+
+def _eval_test_node(a, facts: Facts, locator: Locator, rerun: bool):
+    file_part, _, rest = (a.test_node or "").partition("::")
+    parts = tuple(p for p in rest.split("::") if p)
+    kw = dict(test_node=a.test_node, path=None)
+    if not file_part.endswith(".py"):
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.UNRESOLVED, Reason.UNSUPPORTED_TEST_FRAMEWORK, **kw)
+    got = _source_at(file_part, facts)
+    if isinstance(got, FactUnavailable):
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.UNRESOLVED, got.reason, git_error=got.git_error, **kw)
+    if isinstance(got, Reason) or not parts or not locator.resolve_test(file_part, got[0], parts):
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.UNRESOLVED, Reason.TEST_NOT_FOUND, **kw)  # deleted is not failing
+    if not rerun:
+        return AnchorFinding(a.anchor_id, a.kind, Verdict.RESOLVED, Reason.NOT_RERUN, **kw)
+    verdict, reason, run = facts.run_test(a.test_node)
+    return AnchorFinding(a.anchor_id, a.kind, Verdict(verdict), reason, run_ref=run.output_digest if run else None, **kw)
+
+
+def _evaluate_anchor(a, facts, locator, rerun):
+    if a.kind == "path_blob":
+        return _eval_path_blob(a, facts)
+    if a.kind == "symbol_span":
+        return _eval_symbol_span(a, facts, locator)
+    if a.kind == "test_node":
+        return _eval_test_node(a, facts, locator, rerun)
+    if a.kind in ("config_key", "external"):
+        return _unresolved(a, Reason.NO_REPO_EVIDENCE)  # quarantined at write; if reached, fail closed
+    return _unresolved(a, Reason.UNSUPPORTED_KIND)
+
+
+def evaluate_claim(claim, anchors, facts: Facts, *, head: str, rerun_tests: bool = False,
+                   locator: Locator | None = None, runs: dict | None = None) -> ValidationResult:
+    """Pure core. Every anchor is evaluated, nothing returns from inside the loop, then one ranking.
+
+    First-change commits are attached for surviving DRIFT findings; their dates and subjects are
+    filled later by `attach_commit_info`, so a batch needs one `git log` for all claims.
+    """
+    locator = locator or default_locator()
+    anchors = sorted(anchors, key=lambda a: a.anchor_id)
+    if not anchors:
+        findings = (AnchorFinding(None, "none", Verdict.UNRESOLVED, Reason.NO_ANCHORS),)
+    else:
+        findings = tuple(_evaluate_anchor(a, facts, locator, rerun_tests) for a in anchors)
+    findings = apply_precedence(findings, anchors)
+    findings = tuple(replace(f, first_change=facts.first_change(claim.commit_sha, f.path))
+                     if f.verdict is Verdict.DRIFT else f for f in findings)
+    findings = tuple(sorted(findings, key=_finding_key))
+    outcome = rank_outcome(findings)
+    used_runs = tuple(sorted((r for r in (runs or {}).values() if any(f.run_ref == r.output_digest for f in findings)),
+                             key=lambda r: r.node))
+    detail = CheckDetail(head=head, recorded_commit=claim.commit_sha, shallow=bool(facts.shallow()),
+                         rerun_tests=bool(rerun_tests), findings=findings, decisive=decisive_ids(findings, outcome),
+                         runs=used_runs)
+    return ValidationResult(outcome, detail)
+
+
+def attach_commit_info(result: ValidationResult, info: dict, recorded_is_ancestor=None) -> ValidationResult:
+    """Fill first-change dates and subjects from one batched lookup. The outcome cannot change."""
+    def fill(f):
+        fc = f.first_change
+        if fc is None or fc.commit is None or fc.commit not in info:
+            return f
+        when, subject = info[fc.commit]
+        return replace(f, first_change=replace(fc, committed_at=when, subject=subject))
+    d = result.detail
+    detail = replace(d, findings=tuple(fill(f) for f in d.findings), recorded_is_ancestor=recorded_is_ancestor)
+    return ValidationResult(result.outcome, detail)
+
+
+def default_locator() -> Locator:
+    return _LOCATOR  # defined with the locator (task 2)
