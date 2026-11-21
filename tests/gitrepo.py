@@ -7,6 +7,10 @@ import os
 import subprocess
 from pathlib import Path
 
+# Throwaway repositories must not inherit the developer's global config: a global init
+# template with commit hooks cost about 0.4 s per commit on the machine this was written on.
+ISOLATED = {"LC_ALL": "C", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
 
 class GitRepo:
     def __init__(self, path, object_format=None):
@@ -20,7 +24,7 @@ class GitRepo:
             self.git("config", k, v)
 
     def git(self, *args, input=None, check=True):
-        env = dict(os.environ, LC_ALL="C", GIT_CONFIG_NOSYSTEM="1")
+        env = dict(os.environ, **ISOLATED)
         p = subprocess.run(["git", "-C", str(self.path), *args], input=input, capture_output=True, env=env)
         if check and p.returncode != 0:
             raise RuntimeError(f"git {args} failed: {p.stderr.decode(errors='replace')}")
@@ -40,7 +44,7 @@ class GitRepo:
         for rel in deletes:
             self.delete(rel)
         self._t += 60
-        env = dict(os.environ, LC_ALL="C", GIT_AUTHOR_DATE=f"{self._t} +0000", GIT_COMMITTER_DATE=f"{self._t} +0000")
+        env = dict(os.environ, **ISOLATED, GIT_AUTHOR_DATE=f"{self._t} +0000", GIT_COMMITTER_DATE=f"{self._t} +0000")
         subprocess.run(["git", "-C", str(self.path), "add", "-A"], check=True, env=env, capture_output=True)
         subprocess.run(["git", "-C", str(self.path), "commit", "-q", "--allow-empty", "-m", message], check=True,
                        env=env, capture_output=True)

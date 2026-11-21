@@ -665,3 +665,248 @@ def compute_span_sha(repo, commit_sha: str, path: str, symbol: str) -> str | Non
     if code != 0 or len(out) > MAX_SOURCE_BYTES:
         return None
     return span_sha_of(path, out, symbol)
+
+
+# ---------------------------------------------------------------- git (design 6)
+
+import os as _os
+import subprocess as _subprocess
+from datetime import datetime as _datetime
+
+
+class GitError(trace_store.GitError):
+    """A session-level git call failed. No check row is written."""
+
+
+class GitUnavailable(GitError):
+    """git is missing, too old, or the repository has no commit."""
+
+
+class GitTimeout(GitError):
+    pass
+
+
+MIN_GIT = (2, 30)
+LS_TREE_CHUNK = 200
+GIT_ENV = {"LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "GIT_LITERAL_PATHSPECS": "1",
+           "GIT_NO_LAZY_FETCH": "1"}
+_HEX = _re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+_git_version_memo: dict = {}
+
+
+def subprocess_runner(argv, *, stdin=None, timeout=10, env=None, cwd=None):
+    """The default runner. Tests replace it to record vectors or to raise at call n."""
+    try:
+        p = _subprocess.run(argv, input=stdin, capture_output=True, timeout=timeout, env=env, cwd=cwd)
+    except _subprocess.TimeoutExpired as exc:
+        raise GitTimeout(f"{' '.join(argv[3:5])} timed out after {timeout}s") from exc
+    except FileNotFoundError as exc:
+        raise GitUnavailable("git is not installed") from exc
+    return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")[:500]
+
+
+_ISO_STRICT = _re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$")
+
+
+def _iso_utc(text: str) -> str | None:
+    """git's %cI, as the store's UTC millisecond form. An unexpected format is shown as unknown."""
+    return trace_store.utc_timestamp(_datetime.fromisoformat(text)) if _ISO_STRICT.match(text or "") else None
+
+
+class GitSession:
+    """One HEAD, resolved once; every git fact the session reads is memoised for this session only.
+
+    Nothing survives a session: the repository can change between two checks.
+    """
+
+    def __init__(self, repo, *, runner=None, timeout: float = 10, revlist_timeout: float = 30):
+        self.repo = str(repo)
+        self.runner = runner or subprocess_runner
+        self.timeout, self.revlist_timeout = timeout, revlist_timeout
+        self.env = dict(_os.environ, **GIT_ENV)
+        self._head = None
+        self._shallow = None
+        self._tree: dict = {}        # path -> TreeEntry | None | FactUnavailable
+        self._objects: dict = {}     # name -> bool
+        self._blobs: dict = {}       # sha -> bytes | None
+        self._first: dict = {}       # (commit, path) -> FirstChange
+        self.calls = 0
+
+    def _git(self, *args, stdin=None, timeout=None):
+        self.calls += 1
+        return self.runner(["git", "-C", self.repo, *args], stdin=stdin, timeout=timeout or self.timeout, env=self.env)
+
+    # -- A1, A2, A3
+    def check_version(self):
+        key = "version"
+        if key not in _git_version_memo:
+            code, out, err = self._git("--version")
+            m = _re.search(rb"git version (\d+)\.(\d+)", out or b"")
+            _git_version_memo[key] = (int(m.group(1)), int(m.group(2))) if code == 0 and m else None
+        got = _git_version_memo[key]
+        if got is None or got < MIN_GIT:
+            raise GitUnavailable(f"git {MIN_GIT[0]}.{MIN_GIT[1]} or newer is required (found {got})")
+
+    def head(self) -> str:
+        if self._head is None:
+            self.check_version()
+            self._head = self.resolve_head()
+        return self._head
+
+    def resolve_head(self) -> str:
+        code, out, err = self._git("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+        sha = out.decode().strip()
+        if code == 1 and not sha:
+            raise GitUnavailable(f"HEAD does not resolve in {self.repo}: no commit yet")
+        if code != 0 or not _HEX.match(sha):
+            raise GitError(f"rev-parse HEAD failed ({code}): {err}")
+        return sha
+
+    def shallow(self) -> bool:
+        if self._shallow is None:
+            code, out, err = self._git("rev-parse", "--is-shallow-repository")
+            text = out.decode().strip()
+            if code != 0 or text not in ("true", "false"):
+                raise GitError(f"--is-shallow-repository failed ({code}): {err}")
+            self._shallow = text == "true"
+        return self._shallow
+
+    # -- A4
+    def prefetch_tree(self, paths):
+        todo = sorted({p for p in paths if p not in self._tree})
+        for i in range(0, len(todo), LS_TREE_CHUNK):
+            chunk = todo[i:i + LS_TREE_CHUNK]
+            code, out, err = self._git("ls-tree", "-z", "--full-tree", self.head(), "--", *chunk)
+            if code == 0:
+                self._store_tree(chunk, out)
+                continue
+            for p in chunk:  # retry alone: one bad path does not poison the others
+                code, out, err = self._git("ls-tree", "-z", "--full-tree", self.head(), "--", p)
+                if code == 0:
+                    self._store_tree([p], out)
+                else:
+                    self._tree[p] = FactUnavailable(Reason.TREE_UNREADABLE, err)
+
+    def _store_tree(self, chunk, out: bytes):
+        found = {}
+        for rec in out.split(b"\0"):
+            if not rec:
+                continue
+            meta, _, path = rec.partition(b"\t")
+            mode, typ, sha = meta.decode().split(" ")
+            found[path.decode("utf-8", "surrogateescape")] = TreeEntry(mode, typ, sha)
+        for p in chunk:
+            self._tree[p] = found.get(p)
+
+    def tree_entry(self, path):
+        if path not in self._tree:
+            self.prefetch_tree([path])
+        got = self._tree[path]
+        if isinstance(got, FactUnavailable):
+            raise got
+        return got
+
+    # -- A5
+    def prefetch_objects(self, names):
+        todo = sorted({n for n in names if n and n not in self._objects})
+        if not todo:
+            return
+        code, out, err = self._git("cat-file", "--batch-check", stdin=("\n".join(todo) + "\n").encode())
+        if code != 0:
+            raise GitError(f"cat-file --batch-check failed ({code}): {err}")
+        lines = out.decode().split("\n")
+        for name, line in zip(todo, lines):
+            self._objects[name] = not line.endswith(" missing")
+
+    def object_exists(self, sha) -> bool:
+        if sha not in self._objects:
+            self.prefetch_objects([sha])
+        return self._objects[sha]
+
+    def commit_exists(self, commit) -> bool:
+        return self.object_exists(f"{commit}^{{commit}}")
+
+    # -- A6
+    def prefetch_blobs(self, shas):
+        todo = sorted({s for s in shas if s and s not in self._blobs})
+        if not todo:
+            return
+        code, out, err = self._git("cat-file", "--batch", stdin=("\n".join(todo) + "\n").encode())
+        if code != 0:
+            raise GitError(f"cat-file --batch failed ({code}): {err}")
+        pos = 0
+        for sha in todo:
+            nl = out.index(b"\n", pos)
+            header = out[pos:nl].decode()
+            pos = nl + 1
+            if header.endswith(" missing"):
+                self._blobs[sha] = None
+                continue
+            size = int(header.split(" ")[2])
+            self._blobs[sha] = out[pos:pos + size]
+            pos += size + 1
+
+    def read_blob(self, sha) -> bytes:
+        if sha not in self._blobs:
+            self.prefetch_blobs([sha])
+        got = self._blobs[sha]
+        if got is None:
+            raise FactUnavailable(Reason.SOURCE_UNREADABLE)
+        return got
+
+    # -- A7
+    def first_change(self, commit, path) -> FirstChange:
+        key = (commit, path)
+        if key in self._first:
+            return self._first[key]
+        if not self.commit_exists(commit):
+            fc = FirstChange(None, unavailable=Reason.RECORDED_COMMIT_MISSING)
+        else:
+            try:
+                code, out, err = self._git("rev-list", "--reverse", f"{commit}..{self.head()}", "--", path,
+                                           timeout=self.revlist_timeout)
+            except GitTimeout:
+                fc = FirstChange(None, unavailable=Reason.TIMEOUT)
+            else:
+                lines = out.decode().split()   # the whole output: --reverse applies after traversal
+                if code != 0:
+                    fc = FirstChange(None, unavailable=Reason.GIT_ERROR)
+                elif not lines:
+                    fc = FirstChange(None, unavailable=Reason.NO_COMMIT_IN_RANGE)
+                else:
+                    fc = FirstChange(lines[0])
+        self._first[key] = fc
+        return fc
+
+    # -- A8
+    def commit_info(self, commits) -> dict:
+        commits = sorted({c for c in commits if c})
+        if not commits:
+            return {}
+        code, out, err = self._git("log", "--no-walk=unsorted", "-z", "--format=%H%x1f%cI%x1f%s", *commits)
+        if code != 0:
+            return {}
+        info = {}
+        for rec in out.decode("utf-8", "replace").split("\0"):
+            rec = rec.strip("\n")
+            if not rec:
+                continue
+            sha, when, subject = (rec.split("\x1f") + ["", ""])[:3]
+            info[sha] = (_iso_utc(when), subject[:200])
+        return info
+
+    # -- A9
+    def is_ancestor(self, commit):
+        code, _, _ = self._git("merge-base", "--is-ancestor", commit, self.head())
+        return True if code == 0 else False if code == 1 else None
+
+    # -- A10
+    def worktree_clean(self) -> bool:
+        code, out, err = self._git("status", "--porcelain=v1", "-z", "--untracked-files=no", "--ignore-submodules=all")
+        if code != 0:
+            raise GitError(f"git status failed ({code}): {err}")
+        return out == b""
+
+    # -- tests run through a TestRunner (task 4)
+    def run_test(self, node):
+        raise NotImplementedError("tests are only run in a deep check")

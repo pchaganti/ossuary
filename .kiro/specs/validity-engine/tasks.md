@@ -14,7 +14,7 @@ Test repositories come from `tests/gitrepo.py` (local, fixed dates, `core.autocr
   - Tests: `tests/test_vd_locator.py` (R10, R11.1 to R11.3, store properties V2 and V3, the H10 Click shape, the golden hashes, the H14 formatting cases, the H15 brace cases).
   - Requirements: R10, R11.
 
-- [ ] 3. `GitSession`: the argument vectors and per-session facts
+- [x] 3. `GitSession`: the argument vectors and per-session facts
   - The runner, environment, A1 to A11, `ls-tree` parsing and per-path retry, batch-check, batch blob reads, first change with deferred commit info, shallow state, ancestor test.
   - Tests: `tests/test_vd_git.py` (R7, R8, R9, R2.1 to R2.5 against real repositories: H1, H2, H4, H5, H6, H7, H9, H16, H17, H18, H19; the recorded vector set).
   - Requirements: R7, R8, R9, R13.
