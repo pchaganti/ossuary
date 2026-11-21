@@ -1008,3 +1008,109 @@ def _refresh(tx: WriteTx, claim_ids) -> None:
             conn.execute("INSERT INTO dockets(claim_id, state, since, check_id) VALUES (?,?,?,?) "
                          "ON CONFLICT(claim_id) DO UPDATE SET state = excluded.state, since = excluded.since, "
                          "check_id = excluded.check_id", (row.claim_id, row.state, row.since, row.check_id))
+
+
+# ---------------------------------------------------------------- checks, evidence, tickets
+
+def path_hash(path: str) -> str:
+    """sha256 hex of the normalised repository-relative path."""
+    return hashlib.sha256(_lexical_normalise(path).encode("utf-8")).hexdigest()
+
+
+def _allocate_check_id(conn, claim_id: str) -> str:
+    """Strictly greater than every check_id of the claim, whatever the clocks did (design 10.2)."""
+    candidate = new_ulid()
+    prev = conn.execute(QUERIES["Q17"], (claim_id,)).fetchone()[0]
+    if prev is not None and candidate <= prev:
+        candidate = _ulid_increment(prev)
+    return candidate
+
+
+def _canonical_detail(detail) -> str | None:
+    if detail is None:
+        return None
+    if isinstance(detail, str):
+        try:
+            detail = json.loads(detail)
+        except ValueError as exc:
+            raise InvalidCheck(f"detail is not JSON: {exc}") from exc
+    if not isinstance(detail, dict):
+        raise InvalidCheck("detail must be a JSON object")
+    try:
+        return json.dumps(detail, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    except (TypeError, ValueError) as exc:
+        raise InvalidCheck(f"detail is not JSON-serialisable: {exc}") from exc
+
+
+def _insert_check(self: WriteTx, claim_id: str, *, head_at_check: str, outcome: str, detail=None,
+                  reran_tests: bool = False, checked_at: str | None = None):
+    """Append one check, or return the existing row for the same (claim, head, mode). Returns (record, created)."""
+    c = self.conn
+    if outcome not in CHECK_OUTCOMES:
+        raise InvalidCheck(f"outcome must be one of {CHECK_OUTCOMES}, got {outcome!r}")
+    if not isinstance(head_at_check, str) or not _SHA_RE.match(head_at_check):
+        raise InvalidCheck("head_at_check must be a full hexadecimal commit id")
+    mode = 1 if reran_tests else 0
+    detail_json = _canonical_detail(detail)
+    checked_at = check_timestamp(checked_at, "checked_at") if checked_at is not None else self.now
+    if c.execute(QUERIES["Q1"], (claim_id,)).fetchone() is None:
+        raise UnknownClaim(f"no claim {claim_id}")
+    docket = c.execute(QUERIES["Q6"], (claim_id,)).fetchone()
+    if docket is not None and docket["state"] == "QUARANTINED":
+        raise QuarantinedClaim(f"{claim_id} is quarantined and is never checked")
+    existing = c.execute(QUERIES["Q5"], (claim_id, head_at_check, mode)).fetchone()
+    if existing is not None:
+        return _check(existing), False
+    check_id = _allocate_check_id(c, claim_id)
+    try:
+        c.execute("SAVEPOINT check_insert")
+        c.execute("INSERT INTO checks(check_id, claim_id, checked_at, head_at_check, outcome, detail, reran_tests) "
+                  "VALUES (?,?,?,?,?,?,?)", (check_id, claim_id, checked_at, head_at_check, outcome, detail_json, mode))
+        c.execute("RELEASE check_insert")
+    except sqlite3.IntegrityError:
+        c.execute("ROLLBACK TO check_insert")
+        c.execute("RELEASE check_insert")
+        existing = c.execute(QUERIES["Q5"], (claim_id, head_at_check, mode)).fetchone()
+        if existing is None:
+            raise
+        return _check(existing), False
+    _seal(c, "checks", check_id)
+    _refresh(self, [claim_id])
+    self._created_checks.add(claim_id)
+    return _check(c.execute("SELECT * FROM checks WHERE check_id = ?", (check_id,)).fetchone()), True
+
+
+def _insert_evidence(self: WriteTx, claim_id: str, *, kind: str, cmd=None, exit_code=None, passed=None, failed=None,
+                     output_digest=None) -> EvidenceRecord:
+    """Evidence commits with the check that produced it, in that check's transaction, or not at all."""
+    if claim_id not in self._created_checks:
+        raise EvidenceWithoutCheck(f"no check was created for {claim_id} in this transaction")
+    if kind not in EVIDENCE_KINDS:
+        raise InvalidCheck(f"evidence kind must be one of {EVIDENCE_KINDS}")
+    evidence_id = new_ulid()
+    self.conn.execute("INSERT INTO evidence(evidence_id, claim_id, kind, cmd, exit_code, passed, failed, output_digest, "
+                      "captured_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                      (evidence_id, claim_id, kind, cmd, exit_code, passed, failed, output_digest, self.now))
+    _seal(self.conn, "evidence", evidence_id)
+    return EvidenceRecord(**dict(self.conn.execute("SELECT * FROM evidence WHERE evidence_id = ?", (evidence_id,)).fetchone()))
+
+
+def _upsert_ticket(self: WriteTx, path_hash_: str, claim_id: str, commit_sha: str, checked_at: str) -> TicketRow:
+    """One row per path hash; a newer recall overwrites it. tickets is derived state, not evidence."""
+    if not re.fullmatch(r"[0-9a-f]{64}", path_hash_ or ""):
+        raise ValueError("path_hash must be a sha256 hex digest")
+    check_timestamp(checked_at, "checked_at")
+    self.conn.execute("INSERT INTO tickets(path_hash, claim_id, commit_sha, checked_at) VALUES (?,?,?,?) "
+                      "ON CONFLICT(path_hash) DO UPDATE SET claim_id = excluded.claim_id, commit_sha = excluded.commit_sha, "
+                      "checked_at = excluded.checked_at", (path_hash_, claim_id, commit_sha, checked_at))
+    return TicketRow(path_hash_, claim_id, commit_sha, checked_at)
+
+
+WriteTx.insert_check = _insert_check
+WriteTx.insert_evidence = _insert_evidence
+WriteTx.upsert_ticket = _upsert_ticket
+
+
+def upsert_ticket(conn, path_hash_: str, claim_id: str, commit_sha: str, checked_at: str) -> TicketRow:
+    with write_txn(conn) as tx:
+        return tx.upsert_ticket(path_hash_, claim_id, commit_sha, checked_at)

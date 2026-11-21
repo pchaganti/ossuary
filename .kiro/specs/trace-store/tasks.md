@@ -24,7 +24,7 @@ The tests use a local helper, `tests/gitrepo.py`, that builds throwaway reposito
   - Tests: `tests/test_ts_write.py` (R5, R6, R7.1 to R7.3, R7.7 to R7.8, R8.1; property 4 hash round-trip; store property S2 fault injection; a child process killed mid-transaction).
   - Requirements: R5, R6, R7.1 to R7.3, R7.7, R7.8, R8.1, R10.10.
 
-- [ ] 5. Checks, evidence and tickets
+- [x] 5. Checks, evidence and tickets
   - `insert_check` with identity and `check_id` allocation (design 10.2), `insert_evidence`, `upsert_ticket`, `path_hash`.
   - Tests: `tests/test_ts_checks.py` (R9, R7.4 to R7.6, R8.2 to R8.3, R15, store properties S3 and S6).
   - Requirements: R7.4 to R7.6, R8.2, R8.3, R9, R15.
