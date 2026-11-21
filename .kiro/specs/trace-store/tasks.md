@@ -19,7 +19,7 @@ The tests use a local helper, `tests/gitrepo.py`, that builds throwaway reposito
   - Tests: `tests/test_ts_projection.py` (properties 8 and 9, store property S4, permutation invariance, no `claim_text` field, the eight-state table).
   - Requirements: R10.1 to R10.9, R10.12.
 
-- [ ] 4. The write path for claims
+- [x] 4. The write path for claims
   - `write_txn`, `WriteTx`, `PreparedClaim`, `prepare_claim`, blob capture with git, `insert_claim` writing claim, anchors, seals and the live docket refresh (design 6.4), quarantine at write, supersession.
   - Tests: `tests/test_ts_write.py` (R5, R6, R7.1 to R7.3, R7.7 to R7.8, R8.1; property 4 hash round-trip; store property S2 fault injection; a child process killed mid-transaction).
   - Requirements: R5, R6, R7.1 to R7.3, R7.7, R7.8, R8.1, R10.10.

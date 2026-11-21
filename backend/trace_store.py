@@ -600,3 +600,411 @@ def serialize_dockets(rows) -> bytes:
         lines.append(json.dumps({"check_id": r.check_id, "claim_id": r.claim_id, "since": r.since, "state": r.state},
                                 sort_keys=True, separators=(",", ":"), ensure_ascii=False))
     return ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
+
+
+# ---------------------------------------------------------------- named queries
+
+QUERIES = {
+    "Q1": "SELECT * FROM claims WHERE claim_id = ?",
+    "Q2": "SELECT * FROM anchors WHERE claim_id = ? ORDER BY anchor_id",
+    "Q3": "SELECT * FROM checks WHERE claim_id = ? ORDER BY check_id DESC LIMIT 1",
+    "Q4": "SELECT * FROM checks WHERE claim_id = ? ORDER BY check_id",
+    "Q5": "SELECT * FROM checks WHERE claim_id = ? AND head_at_check = ? AND reran_tests = ?",
+    "Q6": "SELECT * FROM dockets WHERE claim_id = ?",
+    "Q7": "SELECT d.* FROM claims c JOIN dockets d ON d.claim_id = c.claim_id WHERE c.repo_id = ? AND d.state IN ({marks})",
+    "Q8": "SELECT claim_id FROM dockets WHERE state = ?",
+    "Q9": "SELECT * FROM claims WHERE repo_id = ? AND subject = ? AND predicate = ?",
+    "Q10": "SELECT claim_id FROM claims WHERE supersedes = ?",
+    "Q11": "SELECT DISTINCT a.claim_id FROM anchors a JOIN claims c ON c.claim_id = a.claim_id WHERE a.path = ? AND c.repo_id = ?",
+    "Q12": "SELECT c.claim_id FROM claims c, json_each(c.scope_paths) j WHERE c.repo_id = ? AND j.value = ?",
+    "Q13": "SELECT * FROM claims WHERE repo_id = ? AND claim_id < ? ORDER BY claim_id DESC LIMIT ?",
+    "Q14": "SELECT * FROM evidence WHERE claim_id = ? ORDER BY evidence_id",
+    "Q15": "SELECT * FROM tickets WHERE path_hash = ?",
+    "Q16": "SELECT digest FROM ledger_seals ORDER BY seq DESC LIMIT 1",
+    "Q17": "SELECT max(check_id) FROM checks WHERE claim_id = ?",
+}
+
+
+# ---------------------------------------------------------------- records
+
+@dataclass(frozen=True)
+class ClaimRecord:
+    claim_id: str
+    repo_id: str
+    subject: str
+    predicate: str
+    object: str
+    claim_text: str
+    scope_paths: tuple
+    task_ref: str | None
+    author_agent: str
+    commit_sha: str
+    written_at: str
+    supersedes: str | None
+
+
+@dataclass(frozen=True)
+class AnchorRecord:
+    anchor_id: str
+    claim_id: str
+    kind: str
+    path: str | None
+    symbol: str | None
+    blob_sha: str | None
+    span_sha: str | None
+    test_node: str | None
+    value: str | None
+    captured_at: str
+
+
+@dataclass(frozen=True)
+class CheckRecord:
+    check_id: str
+    claim_id: str
+    checked_at: str
+    head_at_check: str
+    outcome: str
+    detail: str | None
+    reran_tests: int
+
+
+@dataclass(frozen=True)
+class EvidenceRecord:
+    evidence_id: str
+    claim_id: str
+    kind: str
+    cmd: str | None
+    exit_code: int | None
+    passed: int | None
+    failed: int | None
+    output_digest: str | None
+    captured_at: str
+
+
+@dataclass(frozen=True)
+class TicketRow:
+    path_hash: str
+    claim_id: str
+    commit_sha: str
+    checked_at: str
+
+
+def _claim(row) -> ClaimRecord:
+    d = dict(row)
+    d["scope_paths"] = tuple(json.loads(d["scope_paths"]))
+    return ClaimRecord(**d)
+
+
+def _anchor(row) -> AnchorRecord:
+    return AnchorRecord(**dict(row))
+
+
+def _check(row) -> CheckRecord:
+    return CheckRecord(**dict(row))
+
+
+# ---------------------------------------------------------------- git
+
+_GIT_ENV = {"LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+_SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+
+def _run_git(repo, args, *, input=None, timeout=10):
+    """The one place the store starts git. No shell, bounded time, no transaction may be open."""
+    try:
+        p = subprocess.run(["git", "-C", str(repo), *args], input=input, capture_output=True,
+                           env=dict(os.environ, **_GIT_ENV), timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise GitError(f"git {' '.join(args)} timed out after {timeout}s") from exc
+    except OSError as exc:
+        raise GitError(f"git could not be started: {exc}") from exc
+    return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")[:500]
+
+
+def resolve_head(repo) -> str:
+    code, out, err = _run_git(repo, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+    sha = out.decode().strip()
+    if code != 0 or not _SHA_RE.match(sha):
+        raise GitError(f"HEAD does not resolve to a commit in {repo}: {err or 'no commits yet'}")
+    return sha
+
+
+def repo_root(repo) -> str:
+    code, out, err = _run_git(repo, ["rev-parse", "--show-toplevel"])
+    if code != 0:
+        raise GitError(f"{repo} is not inside a git work tree: {err}")
+    return os.path.realpath(out.decode().strip())
+
+
+def git_blob_sha(repo, commit: str, path: str) -> str:
+    """`git rev-parse <commit>:<path>`, checked to be a blob. Captured once at write, never re-derived."""
+    if not _SHA_RE.match(commit):
+        raise GitError(f"not a full commit hash: {commit!r}")
+    code, out, err = _run_git(repo, ["rev-parse", "--verify", f"{commit}:{path}"])
+    sha = out.decode().strip()
+    if code != 0 or not _SHA_RE.match(sha):
+        raise AnchorNotFound(f"{path} does not exist at {commit[:7]}")
+    code, out, err = _run_git(repo, ["cat-file", "-t", sha])
+    if code != 0 or out.decode().strip() != "blob":
+        raise AnchorNotFound(f"{path} at {commit[:7]} is not a file")
+    return sha
+
+
+# ---------------------------------------------------------------- claims to write
+
+def render_claim_text(subject: str, predicate: str, object: str) -> str:
+    """Display text, derived from the stored triple. Nothing ever parses it back."""
+    return f"{subject} {predicate} {object}"
+
+
+@dataclass(frozen=True)
+class AnchorInput:
+    kind: str
+    path: str | None = None
+    symbol: str | None = None
+    span_sha: str | None = None
+    test_node: str | None = None
+    value: str | None = None
+
+
+@dataclass(frozen=True)
+class ClaimInput:
+    repo_id: str
+    subject: str
+    predicate: str
+    object: str
+    author_agent: str
+    anchors: tuple = ()
+    scope_paths: tuple = ()
+    task_ref: str | None = None
+    supersedes: str | None = None
+
+
+_SPAN_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+@dataclass(frozen=True)
+class PreparedAnchor:
+    kind: str
+    path: str | None = None
+    symbol: str | None = None
+    blob_sha: str | None = None
+    span_sha: str | None = None
+    test_node: str | None = None
+    value: str | None = None
+
+    def __post_init__(self):
+        k = self.kind
+        fields = {"path": self.path, "symbol": self.symbol, "blob_sha": self.blob_sha, "span_sha": self.span_sha,
+                  "test_node": self.test_node, "value": self.value}
+        need = {"path_blob": ("path", "blob_sha"), "symbol_span": ("path", "symbol", "span_sha"),
+                "test_node": ("test_node",), "config_key": ("value",), "external": ("value",)}
+        if k not in need:
+            raise InvalidAnchor(f"unknown anchor kind {k!r}")
+        for name, v in fields.items():
+            present = v is not None
+            if name in need[k] and not (isinstance(v, str) and v.strip()):
+                raise InvalidAnchor(f"{k} anchor needs a non-empty {name}")
+            if name not in need[k] and present:
+                raise InvalidAnchor(f"{k} anchor must not carry {name}")
+        if self.path is not None and _lexical_normalise(self.path) != self.path:
+            raise InvalidAnchorPath(f"anchor path is not normalised: {self.path!r}")
+        if self.blob_sha is not None and not _SHA_RE.match(self.blob_sha):
+            raise InvalidAnchor("blob_sha must be a full hexadecimal object id")
+        if self.span_sha is not None and not _SPAN_RE.match(self.span_sha):
+            raise InvalidAnchor("span_sha must be 64 lowercase hex digits")
+        if k == "test_node":
+            file_part, sep, rest = self.test_node.partition("::")
+            if not sep or not rest.strip() or _lexical_normalise(file_part) != file_part:
+                raise InvalidAnchor(f"test_node must be '<normalised path>::<name>': {self.test_node!r}")
+
+
+@dataclass(frozen=True)
+class PreparedClaim:
+    """Every check that needs no database. No unvalidated claim can reach insert_claim."""
+    repo_id: str
+    subject: str
+    predicate: str
+    object: str
+    author_agent: str
+    commit_sha: str
+    anchors: tuple = ()
+    scope_paths: tuple = ()
+    task_ref: str | None = None
+    supersedes: str | None = None
+
+    def __post_init__(self):
+        put = lambda name, value: object_setattr(self, name, value)
+        for name in ("subject", "predicate", "object"):
+            v = getattr(self, name)
+            if not isinstance(v, str) or not v.strip():
+                raise InvalidClaim(f"{name} must be a non-empty string")
+            put(name, v.strip())
+        put("predicate", self.predicate.lower())
+        for name in ("repo_id", "author_agent"):
+            v = getattr(self, name)
+            if not isinstance(v, str) or not v.strip():
+                raise InvalidClaim(f"{name} must be a non-empty string")
+            put(name, v.strip())
+        if not _SHA_RE.match(self.commit_sha or ""):
+            raise InvalidClaim("commit_sha must be a full hexadecimal commit id")
+        if self.task_ref is not None and not isinstance(self.task_ref, str):
+            raise InvalidClaim("task_ref must be a string or None")
+        if self.supersedes is not None and not isinstance(self.supersedes, str):
+            raise InvalidClaim("supersedes must be a claim id or None")
+        scopes = []
+        for p in self.scope_paths:
+            if not isinstance(p, str):
+                raise InvalidClaim(f"scope_paths entries must be strings, got {p!r}")
+            if _lexical_normalise(p) != p:
+                raise InvalidAnchorPath(f"scope path is not normalised: {p!r}")
+            scopes.append(p)
+        put("scope_paths", tuple(sorted(set(scopes))))
+        anchors = tuple(self.anchors)
+        if not all(isinstance(a, PreparedAnchor) for a in anchors):
+            raise InvalidAnchor("anchors must be PreparedAnchor instances")
+        put("anchors", anchors)
+
+
+object_setattr = object.__setattr__
+
+
+def prepare_claim(repo_path, ci: ClaimInput) -> PreparedClaim:
+    """Resolve HEAD, normalise paths against the repository, capture blob hashes. No database access."""
+    root = repo_root(repo_path)
+    commit = resolve_head(repo_path)
+    anchors = []
+    for a in ci.anchors:
+        if a.kind == "path_blob":
+            path = normalize_repo_path(root, a.path)
+            anchors.append(PreparedAnchor("path_blob", path=path, blob_sha=git_blob_sha(repo_path, commit, path)))
+        elif a.kind == "symbol_span":
+            anchors.append(PreparedAnchor("symbol_span", path=normalize_repo_path(root, a.path), symbol=a.symbol, span_sha=a.span_sha))
+        elif a.kind == "test_node":
+            file_part, sep, rest = (a.test_node or "").partition("::")
+            if not sep:
+                raise InvalidAnchor(f"test_node must be '<path>::<name>': {a.test_node!r}")
+            anchors.append(PreparedAnchor("test_node", test_node=normalize_repo_path(root, file_part) + "::" + rest))
+        else:
+            anchors.append(PreparedAnchor(a.kind, value=a.value))
+    scopes = tuple(normalize_repo_path(root, p) for p in ci.scope_paths)
+    return PreparedClaim(ci.repo_id, ci.subject, ci.predicate, ci.object, ci.author_agent, commit, tuple(anchors),
+                         scopes, ci.task_ref, ci.supersedes)
+
+
+# ---------------------------------------------------------------- seals
+
+SEALED_COLUMNS = {
+    "claims": ("claim_id", "repo_id", "subject", "predicate", "object", "claim_text", "scope_paths", "task_ref",
+               "author_agent", "commit_sha", "written_at", "supersedes"),
+    "anchors": ("anchor_id", "claim_id", "kind", "path", "symbol", "blob_sha", "span_sha", "test_node", "value", "captured_at"),
+    "evidence": ("evidence_id", "claim_id", "kind", "cmd", "exit_code", "passed", "failed", "output_digest", "captured_at"),
+    "checks": ("check_id", "claim_id", "checked_at", "head_at_check", "outcome", "detail", "reran_tests"),
+}
+SEAL_PK = {"claims": "claim_id", "anchors": "anchor_id", "evidence": "evidence_id", "checks": "check_id"}
+SEAL_SELECT = {t: f"SELECT {', '.join(cols)} FROM {t} WHERE {SEAL_PK[t]} = ?" for t, cols in SEALED_COLUMNS.items()}
+GENESIS_DIGEST = "0" * 64
+
+
+def canonical_row(table: str, row) -> str:
+    return json.dumps({c: row[c] for c in SEALED_COLUMNS[table]}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def chain_digest(previous: str, table: str, canonical: str) -> str:
+    return hashlib.sha256((previous + "\n" + table + "\n" + canonical).encode("utf-8")).hexdigest()
+
+
+def _seal(conn, table: str, row_id: str) -> None:
+    row = conn.execute(SEAL_SELECT[table], (row_id,)).fetchone()
+    prev = conn.execute(QUERIES["Q16"]).fetchone()
+    digest = chain_digest(prev[0] if prev else GENESIS_DIGEST, table, canonical_row(table, row))
+    conn.execute("INSERT INTO ledger_seals(tbl, row_id, digest) VALUES (?, ?, ?)", (table, row_id, digest))
+
+
+# ---------------------------------------------------------------- the write transaction
+
+class WriteTx:
+    """One BEGIN IMMEDIATE transaction. Every insert, seal and docket refresh of a write happens inside it."""
+
+    def __init__(self, conn, clock: Clock | None = None):
+        self.conn = conn
+        self.now = utc_timestamp(clock() if clock else None)
+        self._created_checks: set = set()
+
+    # -- claims
+    def insert_claim(self, p: PreparedClaim) -> ClaimRecord:
+        c = self.conn
+        if p.supersedes is not None:
+            pred = c.execute(QUERIES["Q1"], (p.supersedes,)).fetchone()
+            if pred is None:
+                raise UnknownClaim(f"supersedes names no claim: {p.supersedes}")
+            if pred["repo_id"] != p.repo_id:
+                raise InvalidClaim("a claim can only supersede a claim of the same repository")
+        claim_id = new_ulid()
+        c.execute("INSERT INTO claims(claim_id, repo_id, subject, predicate, object, claim_text, scope_paths, task_ref, "
+                  "author_agent, commit_sha, written_at, supersedes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (claim_id, p.repo_id, p.subject, p.predicate, p.object, render_claim_text(p.subject, p.predicate, p.object),
+                   json.dumps(list(p.scope_paths), separators=(",", ":")), p.task_ref, p.author_agent, p.commit_sha,
+                   self.now, p.supersedes))
+        _seal(c, "claims", claim_id)
+        for a in p.anchors:
+            anchor_id = new_ulid()
+            c.execute("INSERT INTO anchors(anchor_id, claim_id, kind, path, symbol, blob_sha, span_sha, test_node, value, "
+                      "captured_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (anchor_id, claim_id, a.kind, a.path, a.symbol, a.blob_sha, a.span_sha, a.test_node, a.value, self.now))
+            _seal(c, "anchors", anchor_id)
+        _refresh(self, [claim_id])
+        return _claim(c.execute(QUERIES["Q1"], (claim_id,)).fetchone())
+
+
+@contextlib.contextmanager
+def write_txn(conn, *, clock: Clock | None = None) -> Iterator[WriteTx]:
+    """BEGIN IMMEDIATE, commit on success, roll back on anything (including KeyboardInterrupt)."""
+    _begin_immediate(conn)
+    try:
+        yield WriteTx(conn, clock)
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+
+# ---------------------------------------------------------------- live docket refresh
+
+def _projection_claim(conn, row) -> ProjectionClaim:
+    kinds = tuple(sorted(r["kind"] for r in conn.execute(QUERIES["Q2"], (row["claim_id"],))))
+    return ProjectionClaim(row["claim_id"], row["repo_id"], row["subject"], row["predicate"], row["object"],
+                           row["written_at"], row["supersedes"], kinds)
+
+
+def _refresh(tx: WriteTx, claim_ids) -> None:
+    """Recompute the dockets of the groups a write touched (design 6.4): the group of each claim and of its predecessor."""
+    conn = tx.conn
+    keys = set()
+    for cid in claim_ids:
+        row = conn.execute(QUERIES["Q1"], (cid,)).fetchone()
+        keys.add((row["repo_id"], row["subject"], row["predicate"]))
+        if row["supersedes"]:
+            pred = conn.execute(QUERIES["Q1"], (row["supersedes"],)).fetchone()
+            keys.add((pred["repo_id"], pred["subject"], pred["predicate"]))
+    members = {}
+    for k in sorted(keys):
+        for r in conn.execute(QUERIES["Q9"], k):
+            members[r["claim_id"]] = r
+    pool = dict(members)
+    for cid in list(members):                      # successors outside the groups complete the supersession picture
+        for s in conn.execute(QUERIES["Q10"], (cid,)):
+            if s["claim_id"] not in pool:
+                pool[s["claim_id"]] = conn.execute(QUERIES["Q1"], (s["claim_id"],)).fetchone()
+    claims = [_projection_claim(conn, r) for r in pool.values()]
+    checks = []
+    for cid in pool:
+        r = conn.execute(QUERIES["Q3"], (cid,)).fetchone()
+        if r is not None:
+            checks.append(ProjectionCheck(r["check_id"], r["claim_id"], r["checked_at"], r["outcome"]))
+    for row in project_dockets(claims, checks):
+        if row.claim_id in members:
+            conn.execute("INSERT INTO dockets(claim_id, state, since, check_id) VALUES (?,?,?,?) "
+                         "ON CONFLICT(claim_id) DO UPDATE SET state = excluded.state, since = excluded.since, "
+                         "check_id = excluded.check_id", (row.claim_id, row.state, row.since, row.check_id))
