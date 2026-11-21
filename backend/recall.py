@@ -601,11 +601,15 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
                 except Exception as exc:  # isolated per claim and reported, never served
                     failures[cid] = type(exc).__name__
 
-    # ---- a plain check does not satisfy recall when a cited test file changed since the recorded commit
+    # ---- a plain VALID does not satisfy recall when a cited test file changed since the recorded commit.
+    # Only a plain check that says VALID is in doubt: STALE, GONE and UNVERIFIABLE come from anchor resolution,
+    # which a deep check repeats unchanged, and only a test run can turn VALID into REFUTED. So the rev-list runs
+    # only for claims with a test anchor whose deepest check at HEAD is plain and VALID.
     test_changed = set()
     for cid in sorted(has_test_node - set(failures)):
         deepest = _deepest_at_head(conn, cid, head)
-        if deepest is not None and not deepest.reran_tests and validity.needs_rerun(conn, repo, cid, runner=runner, head=head):
+        if (deepest is not None and not deepest.reran_tests and deepest.outcome == "VALID"
+                and validity.needs_rerun(conn, repo, cid, runner=runner, head=head)):
             test_changed.add(cid)
 
     # ---- snapshot 2: read every served state from one snapshot
@@ -633,7 +637,7 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
             if chk.check_id != _deepest_at_head(conn, cid, head).check_id:
                 unvalidated[cid] = "DOCKET_NOT_DEEPEST"     # a plain check sits on top of a deep one at this HEAD
                 continue
-            if cid in test_changed:
+            if cid in test_changed and chk.outcome == "VALID":
                 unvalidated[cid] = "TEST_CHANGED_NOT_RERUN"  # only a deep check may vouch for a changed test
                 continue
             checks[cid] = chk

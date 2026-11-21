@@ -100,3 +100,79 @@ def test_a_deep_refuted_check_at_head_is_served_as_refuted(world):
     v.check_claim(conn, repo.path, cid, rerun_tests=True, pytest_runner=refuting)
     j = recall(conn, repo)
     assert [(h["claim_id"], h["state"]) for h in j["history"]] == [(cid, "REFUTED")] and j["current"] == []
+
+
+def counting():
+    calls = []
+
+    def runner(argv, **kw):
+        calls.append(argv[3])
+        return v.subprocess_runner(argv, **kw)
+
+    return calls, runner
+
+
+def test_a_plain_stale_claim_with_a_changed_test_is_served_as_history_not_withheld(world):
+    conn, repo, cid = world
+    repo.commit({TEST: FAILING, "src/pay.py": "x = 2\n"}, message="Change pay and break the test")
+    recall(conn, repo)                                              # cold: makes the plain check
+    calls, runner = counting()
+    j = rc.recall_claims(conn, repo.path, "r", "payments", runner=runner)
+    (h,) = j["history"]
+    assert (h["claim_id"], h["state"], h["reason"]["code"]) == (cid, "STALE", "ANCHOR_DRIFT")
+    assert h["evidence_summary"]["first_change"]["subject"] == "Change pay and break the test"
+    assert j["completeness"]["unvalidated"] == [] and j["current"] == [] and tickets(conn) == 0
+    assert calls == ["rev-parse"]                                   # a non-VALID plain check needs no freshness rev-list
+    assert not rc.gate_decision(conn, repo.path, "src/pay.py", repo.head()).allow
+
+
+def test_a_plain_gone_claim_with_a_changed_test_is_served_as_history(world):
+    conn, repo, cid = world
+    repo.commit({TEST: FAILING}, deletes=["src/pay.py"], message="Delete pay")
+    j = recall(conn, repo)
+    assert [(h["claim_id"], h["state"]) for h in j["history"]] == [(cid, "GONE")]
+    assert j["completeness"]["unvalidated"] == []
+
+
+def test_the_freshness_rev_list_runs_only_for_a_plain_valid_claim_with_a_test_anchor(world):
+    conn, repo, cid = world
+    repo.commit({"src/other.py": "o\n"})
+    with ts.write_txn(conn) as tx:
+        plain_only = tx.insert_claim(ts.PreparedClaim(repo_id="r", subject="Payments.rate", predicate="is", object="2",
+                                                      author_agent="t", commit_sha=repo.head(),
+                                                      anchors=(ts.PreparedAnchor("path_blob", path="src/pay.py",
+                                                               blob_sha=repo.git("rev-parse", "HEAD:src/pay.py")),))).claim_id
+    recall(conn, repo)
+    calls, runner = counting()
+    j = rc.recall_claims(conn, repo.path, "r", "rate", runner=runner)
+    assert [c["claim_id"] for c in j["current"]] == [plain_only]
+    assert calls == ["rev-parse"]                                    # no test anchor: no rev-list
+    calls.clear()
+    rc.recall_claims(conn, repo.path, "r", "payments test", runner=runner)
+    assert calls == ["rev-parse", "rev-list"]                        # plain VALID with a test anchor: one rev-list
+
+
+def test_recall_runs_no_tests(world, monkeypatch):
+    conn, repo, cid = world
+    repo.commit({TEST: FAILING}, message="Break the test")
+    modes, programs = [], []
+    real_many = v.check_many
+
+    def spy_many(conn_, repo_, ids, rerun_tests=False, **kw):
+        modes.append(rerun_tests)
+        return real_many(conn_, repo_, ids, rerun_tests, **kw)
+
+    import subprocess
+    real_popen = subprocess.Popen
+
+    class Spy(real_popen):
+        def __init__(self, argv, *a, **k):
+            programs.append(argv[0])
+            super().__init__(argv, *a, **k)
+
+    monkeypatch.setattr(v, "check_many", spy_many)
+    monkeypatch.setattr(subprocess, "Popen", Spy)
+    monkeypatch.setattr(v, "run_pytest", lambda *a, **k: (_ for _ in ()).throw(AssertionError("recall ran a test")))
+    j = recall(conn, repo)
+    assert modes == [False] and set(programs) == {"git"}
+    assert j["completeness"]["unvalidated"] == [{"claim_id": cid, "error": "TEST_CHANGED_NOT_RERUN"}]

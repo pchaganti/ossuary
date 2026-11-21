@@ -28,7 +28,7 @@ One task per commit, after every trace-store and validity-engine task is done. R
   - Requirements: none. Depends on tasks 1 to 4 here and on every task in the other two plans.
 
 - [x] 6. Reuse the deepest check at HEAD (defect 2, decided November 21, 2026)
-  - `_deepest_at_head`, `DOCKET_NOT_DEEPEST`, `TEST_CHANGED_NOT_RERUN` through `validity.needs_rerun(head=...)`.
+  - `_deepest_at_head`, `DOCKET_NOT_DEEPEST` (a guard for pre-rebuild rows since trace-store R10.13), `TEST_CHANGED_NOT_RERUN` for a plain `VALID` only, through `validity.needs_rerun(head=...)`.
   - Tests: `tests/test_rc_reuse.py` (R3.6, R3.14, R3.15; the plain-over-deep `REFUTED` case and the changed-test case fail on the previous recall).
   - Requirements: R3.6, R3.12, R3.14, R3.15.
 
