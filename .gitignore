@@ -8,3 +8,5 @@ out/
 .env
 proposals/
 judging/
+.hypothesis/
+.pytest_cache/

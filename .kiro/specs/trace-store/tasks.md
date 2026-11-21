@@ -4,7 +4,7 @@ One task per commit. Each task names the test file that must pass before the nex
 
 The tests use a local helper, `tests/gitrepo.py`, that builds throwaway repositories with fixed dates. It is not the generated-repository builder that the MCP server spec owns, and it is deliberately small.
 
-- [ ] 1. Primitives: ULIDs, timestamps, errors, repository paths
+- [x] 1. Primitives: ULIDs, timestamps, errors, repository paths
   - `UlidFactory`, `new_ulid`, `ulid_time_ms`, the monotonic and carry rules of design 10.1, `utc_timestamp`, timestamp validation, the typed errors of design 11, `normalize_repo_path`, `store_path`, `data_dir_for`, `load_repo_path`.
   - Tests: `tests/test_ts_foundations.py` (the ULID test list, store property S1, S5 path normalisation, the static import test for R1.6 and R1.7).
   - Requirements: R1.1, R1.2, R1.5 to R1.7, R4, R6.1.
