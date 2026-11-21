@@ -1,0 +1,64 @@
+{
+  "name": "ossuary",
+  "version": "1.0.0",
+  "displayName": "Ossuary",
+  "description": "Every agent belief anchored to a commit, a blob, and a test — and refused when the chain breaks.",
+  "license": "Apache-2.0",
+  "iconPath": "assets/icon.png",
+  "minKiroCrewVersion": "0.13.0",
+  "agents": ["agents/archivist.json", "agents/auditor.json", "agents/investigator.json"],
+  "skills": ["skills/state-aware-memory"],
+  "sops": ["sops/recall-before-edit.md"],
+  "crons": [
+    {
+      "name": "nightly-revalidation",
+      "cron_expr": "0 2 * * *",
+      "timezone": "America/Los_Angeles",
+      "script": "scripts/nightly_sweep.py:run",
+      "message": "Revalidate every live claim at HEAD and render the obituary. No model runs.",
+      "timeout": 600,
+      "timeout_secs": 605
+    }
+  ],
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [{ "route": "/apps/ossuary", "label": "Ossuary", "icon": "Shield" }]
+  },
+  "contributes": {
+    "panelTabs": [
+      { "id": "docket", "title": "Docket", "menuLabel": "Open docket", "menuDescription": "Beliefs about this session's files, with their state", "icon": "Shield", "entry": "dist/docket-panel.mjs" }
+    ],
+    "fileMenuItems": [
+      { "id": "claims-for-file", "label": "Ossuary: claims about this file", "icon": "Shield", "endpoint": "/api/apps/ossuary/claims-for", "surfaces": ["file-overflow", "tree-context"], "when": { "kinds": ["file"], "extensions": ["py", "ts", "tsx", "js"] } }
+    ],
+    "commands": [
+      { "id": "audit-claim", "title": "Audit a claim", "agent": "auditor", "prompt": "Use recall_claims for {argument} and show me the docket state before we rely on it.", "argument": { "kind": "text", "placeholder": "PaymentService uses PaymentProviderV1" } }
+    ]
+  },
+  "mcpServers": {
+    "ossuary": {
+      "command": "python3",
+      "args": ["mcp/server.py"]
+    }
+  },
+  "backend": {
+    "hooks": { "on_startup": "backend.hooks:on_startup", "routes": "backend.routes:register_routes" }
+  },
+  "permissions": {
+    "api": ["/api/status", "/api/lessons"],
+    "cron": true,
+    "jobs": true,
+    "network": false
+  },
+  "setup": {
+    "onInstall": "test -f ui/dist/index.mjs || (cd ui && npm install && npm run build)",
+    "onEnable": "python3 scripts/register_hooks.py",
+    "onEnableTimeout": 300,
+    "onDisable": "python3 scripts/unregister_hooks.py",
+    "configSchema": {
+      "type": "object",
+      "properties": { "repoPath": { "type": "string", "title": "Repository to audit" } }
+    }
+  },
+  "dependencies": { "commands": ["git", "python3"], "optionalCommands": ["node"] }
+}

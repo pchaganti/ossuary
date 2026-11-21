@@ -166,7 +166,7 @@ PASS: `media: true` and `transition: 0s`. If the shell does not propagate the me
 | A2 | PASS | `none` |
 | A3 | PASS | `violations: none` |
 | A4 | PASS | all eight values `True` |
-| A5 | BLOCKED | `FileNotFoundError: [Errno 2] No such file or directory: 'app.json'`; the graph half printed `no graph library` |
+| A5 | PASS | `1 1` and `no graph library`, rerun at T05 once `app.json` existed |
 | A6 | PASS | `no spinner` |
 | A7 | PASS | no `overflow-x: auto` and no 380px declaration; `height: 44px` and `min-height: 32px` found in `ui/src/ossuary.css` |
 | B1 | BLOCKED | no mounted panel |

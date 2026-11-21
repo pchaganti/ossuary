@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Ossuary's hook handler: the only place the gate logic lives. Standard library and this app's backend only.
+
+  ossuary_hook.py pre-tool-use   PreToolUse: block a write to a repository path that has no fresh recall ticket
+  ossuary_hook.py stop           Stop: ask for one more turn when an anchored path drifted and no claim was recorded
+
+Both the Hooks-page store (installed by scripts/register_hooks.py) and the repo's recall-gate.json call this file.
+Every path is resolved from __file__, because the gateway runs hooks from its own working directory with an
+allowlisted environment. The store is read with a read-only SQLite connection: a hook subprocess holds no app
+token, so the in-gateway recall-ticket route is not reachable from here. Nothing is written except
+<app root>/data/stop-refusal.json. No traceback reaches stderr.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+APP_ROOT = Path(__file__).resolve().parent.parent.parent
+DATA_DIR = APP_ROOT / "data"
+STORE = DATA_DIR / "ledger" / "ossuary.db"
+STOP_FILE = DATA_DIR / "stop-refusal.json"
+TIMEOUT_S = 3
+BLOCK, ALLOW = 2, 0
+# The write tools, by every name they arrive under. The Hooks-page matcher is fnmatch, so the stored row matches
+# `*` and this set decides; the live dashboard write arrived as "Write File".
+WRITE_TOOLS = {"write", "fs_write", "str_replace", "Write File"}
+
+if str(APP_ROOT) not in sys.path:
+    sys.path.insert(0, str(APP_ROOT))
+
+
+def note(text: str) -> None:
+    print(f"ossuary: {text}", file=sys.stderr, flush=True)
+
+
+def git(repo: str, *args: str) -> str:
+    out = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=TIMEOUT_S,
+                         env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_ALL="C"))
+    if out.returncode != 0:
+        raise RuntimeError(f"git {args[0]} failed: {out.stderr.strip()[:200]}")
+    return out.stdout.strip()
+
+
+def repo_path() -> str | None:
+    try:
+        value = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8")).get("repoPath")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def read_only_store() -> sqlite3.Connection:
+    if not STORE.exists():
+        raise FileNotFoundError(f"no ledger at {STORE}")
+    conn = sqlite3.connect(f"file:{STORE}?mode=ro", uri=True, timeout=TIMEOUT_S)
+    conn.row_factory = sqlite3.Row
+    conn.execute(f"PRAGMA busy_timeout={TIMEOUT_S * 1000}")
+    return conn
+
+
+def read_event() -> dict | None:
+    """The event object, or None when stdin is empty or not a JSON object. A hook that cannot read its event
+    cannot tell a write from a read, so PreToolUse treats None as a block."""
+    try:
+        event = json.loads(sys.stdin.read())
+    except ValueError:
+        return None
+    return event if isinstance(event, dict) else None
+
+
+# ---------------------------------------------------------------- PreToolUse
+def repository_relative(repo: str, raw: str) -> str | None:
+    """The repository-relative key for `raw`, or None when the path is outside this repository.
+
+    An absolute path inside the repository is made relative, because the live dashboard write carries absolute
+    paths. A relative path is taken against the repository root, as recall does. `./` is stripped, and a `..`
+    segment or a path that resolves outside the root raises ValueError, which the caller turns into a block.
+    """
+    from backend import trace_store
+
+    root = os.path.realpath(repo)
+    if os.path.isabs(raw):
+        real = os.path.realpath(raw)
+        if real != root and not real.startswith(root + os.sep):
+            return None
+        raw = os.path.relpath(real, root)
+    try:
+        return trace_store.normalize_repo_path(root, raw)
+    except trace_store.InvalidAnchorPath as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def pre_tool_use(event: dict) -> int:
+    if event.get("hook_event_name") != "PreToolUse":
+        return ALLOW
+    tool = event.get("tool_name")
+    if tool not in WRITE_TOOLS:
+        return ALLOW
+    tool_input = event.get("tool_input")
+    raw = tool_input.get("path") if isinstance(tool_input, dict) else None
+    if not isinstance(raw, str) or not raw:
+        # 0.13.0 drops tool_input when the display text is not JSON (#32830); the Stop hook covers this edit.
+        note(f"{tool} carried no path; left to the Stop hook")
+        return ALLOW
+    from backend import recall
+
+    repo = repo_path()
+    if repo is None:
+        note("no repository configured; set repoPath in the Ossuary settings")
+        return ALLOW
+    head = None
+    try:
+        head = git(repo, "rev-parse", "HEAD")
+        rel = repository_relative(repo, raw)
+        if rel is None:
+            return ALLOW  # a file outside the configured repository is not this gate's to judge
+        with read_only_store() as conn:
+            decision = recall.gate_decision(conn, repo, rel, head)
+        if decision.allow:
+            return ALLOW
+        print(decision.message, file=sys.stderr, flush=True)
+        return BLOCK
+    except Exception as exc:  # fail closed: any error is a block with the one sentence
+        print(recall.deny_message(raw, head), file=sys.stderr, flush=True)
+        note(f"gate error: {type(exc).__name__}: {str(exc)[:200]}")
+        return BLOCK
+
+
+# ---------------------------------------------------------------- Stop
+def load_refusals() -> dict:
+    try:
+        got = json.loads(STOP_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def save_refusal(key: str, head: str) -> None:
+    """Add one `<session_key>|<HEAD>` entry. Other sessions' entries are kept."""
+    entries = load_refusals()
+    entries[key] = head
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = STOP_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(entries, sort_keys=True, indent=1), encoding="utf-8")
+    os.replace(tmp, STOP_FILE)
+
+
+def baseline(conn, session_key: str, entries: dict) -> str | None:
+    """The newest HEAD this session was refused at, else the repository's first recorded check."""
+    mine = [v for k, v in entries.items() if k.startswith(session_key + "|")]
+    if mine:
+        return mine[-1]
+    row = conn.execute("SELECT head_at_check FROM checks WHERE head_at_check IS NOT NULL ORDER BY check_id LIMIT 1").fetchone()
+    return row["head_at_check"] if row else None
+
+
+def drifted_paths(conn, repo: str, head: str, since: str | None) -> list:
+    """Anchored files whose blob at HEAD differs from the recorded blob and that changed after `since`, among claims
+    that are not QUARANTINED or SUPERSEDED, with no claim recorded at HEAD anchoring the same file."""
+    rows = conn.execute(
+        "SELECT a.path, a.blob_sha, c.commit_sha FROM anchors a JOIN claims c ON c.claim_id = a.claim_id "
+        "LEFT JOIN dockets d ON d.claim_id = a.claim_id WHERE a.kind = 'path_blob' "
+        "AND COALESCE(d.state, '') NOT IN ('QUARANTINED', 'SUPERSEDED') ORDER BY a.path").fetchall()
+    fresh = {r["path"] for r in rows if r["commit_sha"] == head}
+    changed = None
+    if since and since != head:
+        try:
+            changed = set(git(repo, "diff", "--name-only", f"{since}..{head}").splitlines())
+        except RuntimeError:
+            changed = None  # an unreachable baseline counts every drift
+    out = []
+    for r in rows:
+        path = r["path"]
+        if path in out or path in fresh or (changed is not None and path not in changed):
+            continue
+        try:
+            current = git(repo, "rev-parse", f"{head}:{path}")
+        except RuntimeError:
+            current = None  # the path is gone at HEAD, which is drift too
+        if current != r["blob_sha"]:
+            out.append(path)
+    return out
+
+
+def stop(event: dict) -> int:
+    if event.get("hook_event_name") != "Stop":
+        return ALLOW
+    session_key = event.get("session_key")
+    if not isinstance(session_key, str) or not session_key:
+        note("Stop carried no session_key; not refusing")
+        return ALLOW
+    repo = repo_path()
+    if repo is None:
+        return ALLOW
+    try:
+        head = git(repo, "rev-parse", "HEAD")
+    except Exception as exc:
+        note(f"cannot read HEAD: {type(exc).__name__}: {str(exc)[:200]}")
+        return ALLOW
+    key = f"{session_key}|{head}"
+    entries = load_refusals()
+    if key in entries:
+        return ALLOW
+    try:
+        with read_only_store() as conn:
+            paths = drifted_paths(conn, repo, head, baseline(conn, session_key, entries))
+    except Exception as exc:
+        note(f"Stop check failed: {type(exc).__name__}: {str(exc)[:200]}")
+        return ALLOW
+    if not paths:
+        return ALLOW
+    shown = ", ".join(paths[:3]) + (f" and {len(paths) - 3} more" if len(paths) > 3 else "")
+    reason = f"{shown} changed; record the belief or say why not"
+    print(json.dumps({"decision": "block", "reason": reason}), flush=True)
+    try:
+        save_refusal(key, head)
+    except OSError as exc:
+        note(f"could not record the refusal: {exc}")
+    return ALLOW
+
+
+def main(argv) -> int:
+    mode = argv[1] if len(argv) > 1 else ""
+    event = read_event()
+    try:
+        if mode == "pre-tool-use":
+            if event is None:
+                note("pre-tool-use: stdin held no event object; blocking")
+                return BLOCK
+            return pre_tool_use(event)
+        if mode == "stop":
+            return stop(event or {})
+    except Exception as exc:  # never a traceback; PreToolUse fails closed, Stop stays advisory
+        note(f"{mode}: {type(exc).__name__}: {str(exc)[:200]}")
+        return BLOCK if mode == "pre-tool-use" else ALLOW
+    note(f"unknown mode {mode!r}; use pre-tool-use or stop")
+    return BLOCK
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

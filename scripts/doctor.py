@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Ossuary's install check. Standard library only; it imports neither kiro_crew nor this app's backend.
+
+It prints one line per item and exits 1 when any item fails:
+  the manifest parses and every path it declares exists;
+  both hook ids are in the Hooks-page store (repair: python3 scripts/register_hooks.py);
+  the `ossuary:ossuary` entry is in ~/.kiro/agents/kirocrew.json, its command is an interpreter and its last
+  argument is an existing mcp/server.py, and that exact command answers initialize and tools/list;
+  the hook handler exits 2 on an empty PreToolUse event;
+  the cron's script target exists and defines run(ctx), and the runtime config path it reads is named.
+KiroCrew 0.13.0's own doctor does not name a dropped MCP server (#38427); this one does.
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import register_hooks as rh  # noqa: E402
+
+ROOT = rh.APP_ROOT
+FIVE = {"record_claim", "recall_claims", "validate_claim", "supersede_claim", "get_obligations"}
+problems: list = []
+
+
+def ok(text: str) -> None:
+    print(f"ok    {text}")
+
+
+def bad(text: str) -> None:
+    print(f"FAIL  {text}")
+    problems.append(text)
+
+
+def manifest() -> dict | None:
+    try:
+        m = json.loads((ROOT / "app.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        bad(f"app.json does not parse: {exc}")
+        return None
+    ok(f"app.json parses: {m.get('name')} {m.get('version')}, minKiroCrewVersion {m.get('minKiroCrewVersion')}")
+    paths = ["ui/" + m["ui"]["entry"]] + ["ui/" + t["entry"] for t in m["contributes"]["panelTabs"]]
+    paths += list(m["agents"]) + list(m["skills"]) + list(m["sops"]) + [m["iconPath"]]
+    paths += [c["script"].split(":")[0] for c in m.get("crons", [])]
+    for srv in m.get("mcpServers", {}).values():
+        paths += [a for a in srv.get("args", []) if a.endswith(".py")]
+    missing = [p for p in paths if not (ROOT / p).exists()]
+    if missing:
+        bad(f"declared paths missing: {missing}")
+    else:
+        ok(f"{len(paths)} declared paths exist")
+    return m
+
+
+def hooks() -> None:
+    path = rh.hooks_file()
+    try:
+        data = rh.read_store(path)
+    except Exception as exc:
+        bad(f"hook store {path} is unreadable: {exc}")
+        return
+    by_id = {h.get("id"): h for h in data.get("hooks", []) if isinstance(h, dict)}
+    for hook_id in rh.HOOK_IDS:
+        h = by_id.get(hook_id)
+        if h is None:
+            bad(f"hook {hook_id} is not in {path}; repair: python3 scripts/register_hooks.py")
+        else:
+            ok(f"hook {hook_id} ({h.get('event')}, matcher {h.get('matcher')!r}, enabled {h.get('enabled')}): {h.get('command')}")
+
+
+def mcp() -> None:
+    entry, why = rh.mcp_entry()
+    if entry is None:
+        bad(f"MCP server ossuary: {why}; enable the app while the gateway runs")
+        return
+    ok(f"{rh.MCP_KEY} entry: {json.dumps(entry, sort_keys=True)}")
+    exe, server, why = rh.resolve_entry(entry)
+    if why:
+        bad(f"MCP server ossuary: {why}")
+        return
+    ok(f"MCP command resolves: {exe}; server operand {server}")
+    reqs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}]
+    try:
+        out = subprocess.run([entry["command"], *entry["args"]], input="".join(json.dumps(r) + "\n" for r in reqs),
+                             capture_output=True, text=True, cwd="/tmp", timeout=30,
+                             env=dict(os.environ, **(entry.get("env") or {})))
+        replies = {m.get("id"): m for m in map(json.loads, out.stdout.splitlines())}
+        names = {t["name"] for t in replies[2]["result"]["tools"]}
+    except Exception as exc:
+        bad(f"MCP server ossuary did not answer from /tmp: {type(exc).__name__}: {exc}")
+        return
+    if names != FIVE:
+        bad(f"MCP server ossuary lists {sorted(names)}, not the five tools")
+    else:
+        ok(f"MCP server ossuary answered from /tmp with {len(names)} tools")
+
+
+def gate() -> None:
+    handler = ROOT / ".kiro" / "hooks" / "ossuary_hook.py"
+    try:
+        out = subprocess.run([sys.executable, str(handler), "pre-tool-use"], input="", capture_output=True,
+                             text=True, timeout=15, cwd="/")
+    except (OSError, subprocess.SubprocessError) as exc:
+        bad(f"hook handler did not run: {exc}")
+        return
+    if out.returncode == 2:
+        ok("hook handler exits 2 on an empty PreToolUse event")
+    else:
+        bad(f"hook handler exited {out.returncode} on an empty event, not 2")
+
+
+def cron(m: dict | None) -> None:
+    for c in (m or {}).get("crons", []):
+        file, _, fn = c["script"].partition(":")
+        path = ROOT / file
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError) as exc:
+            bad(f"cron {c['name']}: {file} does not load: {exc}")
+            continue
+        if any(isinstance(n, ast.FunctionDef) and n.name == fn for n in tree.body):
+            ok(f"cron {c['name']}: {file} defines {fn}(ctx); it reads {ROOT / 'data' / 'config.json'}")
+        else:
+            bad(f"cron {c['name']}: {file} has no top-level {fn}")
+    cfg = ROOT / "data" / "config.json"
+    if cfg.exists():
+        try:
+            repo = json.loads(cfg.read_text(encoding="utf-8")).get("repoPath")
+            ok(f"repoPath is {repo!r}")
+        except ValueError as exc:
+            bad(f"{cfg} does not parse: {exc}")
+    else:
+        print(f"note  {cfg} is absent: repoPath is unset, so the gate passes every write until it is set")
+
+
+def main() -> int:
+    print(f"ossuary doctor: app root {ROOT}, python {sys.version.split()[0]}")
+    m = manifest()
+    hooks()
+    mcp()
+    gate()
+    cron(m)
+    pid = rh.gateway_pid()
+    print(f"note  gateway {'running, pid ' + str(pid) if pid else 'not running'}")
+    print(f"{'FAIL' if problems else 'ok'}    {len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

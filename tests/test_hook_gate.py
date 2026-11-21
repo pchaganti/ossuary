@@ -1,0 +1,306 @@
+"""The hook handler (.kiro/hooks/ossuary_hook.py), the hook-store installers and the doctor, against generated
+repositories and temporary stores. No gateway, no network, no model.
+
+The store-level matcher proof runs the host's own ScriptHookStore under KiroCrew's bundled Python 3.12 when it is
+installed; on a machine without it that test is skipped, and the skip is named in the output."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from backend import recall, trace_store, validity
+from tests import repo_builder as rb
+
+ROOT = Path(__file__).resolve().parent.parent
+HANDLER = ROOT / ".kiro" / "hooks" / "ossuary_hook.py"
+HOST_PY = Path("/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12")
+P = "src/p.py"
+EM = "\u2014"
+sys.path.insert(0, str(ROOT / "scripts"))
+import register_hooks  # noqa: E402
+
+
+@pytest.fixture
+def app(tmp_path):
+    """A throwaway app root holding a copy of the handler and the real backend, with repoPath set."""
+    h = rb.linear(tmp_path / "repo")
+    root = tmp_path / "app"
+    (root / ".kiro" / "hooks").mkdir(parents=True)
+    shutil.copy(HANDLER, root / ".kiro" / "hooks" / "ossuary_hook.py")
+    (root / "backend").symlink_to(ROOT / "backend")
+    data = root / "data"
+    data.mkdir()
+    (data / "config.json").write_text(json.dumps({"repoPath": str(h.repo.path)}))
+    conn = trace_store.open_store(data)
+    yield h, root, data, conn
+    conn.close()
+
+
+def run(root, mode, event, cwd="/"):
+    p = subprocess.run([sys.executable, str(root / ".kiro" / "hooks" / "ossuary_hook.py"), mode],
+                       input=event if isinstance(event, str) else json.dumps(event),
+                       capture_output=True, text=True, timeout=30, cwd=cwd)
+    assert "Traceback" not in p.stderr
+    return p.returncode, p.stdout, p.stderr
+
+
+def record(h, conn, obj="O", anchors=None):
+    repo = str(h.repo.path)
+    head = trace_store.resolve_head(repo)
+    anchors = anchors or [trace_store.AnchorInput("path_blob", path=P),
+                          trace_store.AnchorInput("symbol_span", path=P, symbol="cited",
+                                                  span_sha=validity.compute_span_sha(repo, head, P, "cited"))]
+    ci = trace_store.ClaimInput(repo_id=os.path.realpath(repo), subject="cited()", predicate="returns", object=obj,
+                                author_agent="test", anchors=tuple(anchors), scope_paths=(P,))
+    return trace_store.record_claim(conn, repo, ci, checker=validity.checker_for(repo)).claim_id
+
+
+def write_event(path, tool="Write File"):
+    return {"hook_event_name": "PreToolUse", "cwd": "/", "tool_name": tool, "session_key": "dashboard:t",
+            "tool_input": {"path": path, "text": "x"}}
+
+
+# ---- PreToolUse -----------------------------------------------------------------------
+def test_a_write_with_no_ticket_blocks_with_the_exact_string(app):
+    h, root, _, conn = app
+    record(h, conn)
+    code, out, err = run(root, "pre-tool-use", write_event(P))
+    head = h.repo.head()
+    assert code == 2 and out == ""
+    assert err.splitlines()[0] == f"BLOCKED: no recall for {P} at {head[:7]} {EM} call recall_claims first"
+
+
+def test_the_84_character_string_for_the_dossier_path():
+    msg = recall.deny_message("src/payments/service.py", "b02c915" + "0" * 33)
+    assert msg == f"BLOCKED: no recall for src/payments/service.py at b02c915 {EM} call recall_claims first"
+    assert len(msg) == 84
+
+
+def test_an_absolute_path_inside_the_repo_is_keyed_relative_and_a_recall_ticket_admits_it(app):
+    h, root, _, conn = app
+    record(h, conn)
+    absolute = str(h.repo.path / P)
+    assert run(root, "pre-tool-use", write_event(absolute))[0] == 2
+    recall.recall_claims(conn, str(h.repo.path), os.path.realpath(h.repo.path), "cited")
+    for path in (absolute, P, "./" + P):
+        assert run(root, "pre-tool-use", write_event(path))[0] == 0, path
+
+
+def test_a_ticket_from_an_old_head_blocks_after_a_commit(app):
+    h, root, _, conn = app
+    record(h, conn)
+    recall.recall_claims(conn, str(h.repo.path), os.path.realpath(h.repo.path), "cited")
+    assert run(root, "pre-tool-use", write_event(P))[0] == 0
+    h.repo.commit({"other/n.txt": "n\n"}, "move HEAD")
+    assert run(root, "pre-tool-use", write_event(P))[0] == 2
+
+
+@pytest.mark.parametrize("tool", ["write", "fs_write", "str_replace", "Write File"])
+def test_every_write_title_is_gated(app, tool):
+    _, root, _, _ = app
+    assert run(root, "pre-tool-use", write_event(P, tool))[0] == 2
+
+
+@pytest.mark.parametrize("tool", ["Read File", "read", "fs_read", "execute_bash", "@ossuary:ossuary/recall_claims"])
+def test_a_read_or_any_other_tool_passes_untouched(app, tool):
+    _, root, _, _ = app
+    code, out, err = run(root, "pre-tool-use", write_event(P, tool))
+    assert (code, out, err) == (0, "", "")
+
+
+def test_a_write_with_no_path_exits_0_with_one_stderr_line(app):
+    _, root, _, _ = app
+    event = {"hook_event_name": "PreToolUse", "tool_name": "Write File", "session_key": "dashboard:t"}
+    code, out, err = run(root, "pre-tool-use", event)
+    assert code == 0 and out == "" and err.strip().splitlines() == ["ossuary: Write File carried no path; left to the Stop hook"]
+
+
+@pytest.mark.parametrize("bad", ["../escape.py", "src/../../escape.py"])
+def test_a_path_that_climbs_out_blocks(app, bad):
+    _, root, _, _ = app
+    assert run(root, "pre-tool-use", write_event(bad))[0] == 2
+
+
+def test_an_absolute_path_outside_the_repo_passes(app, tmp_path):
+    _, root, _, _ = app
+    assert run(root, "pre-tool-use", write_event(str(tmp_path / "elsewhere.txt")))[0] == 0
+
+
+def test_an_empty_event_blocks_and_another_event_name_passes(app):
+    _, root, _, _ = app
+    assert run(root, "pre-tool-use", "")[0] == 2
+    assert run(root, "pre-tool-use", "not json")[0] == 2
+    assert run(root, "pre-tool-use", {"hook_event_name": "PostToolUse", "tool_name": "Write File"})[0] == 0
+
+
+def test_no_store_yet_blocks_a_repo_write(app):
+    h, root, data, conn = app
+    conn.close()
+    for f in (data / "ledger").iterdir():
+        f.unlink()
+    assert run(root, "pre-tool-use", write_event(P))[0] == 2
+
+
+def test_handler_works_from_another_working_directory_and_writes_nothing_on_pre_tool_use(app, tmp_path):
+    h, root, data, conn = app
+    before = sorted(p.name for p in data.rglob("*"))
+    assert run(root, "pre-tool-use", write_event(P), cwd=str(tmp_path))[0] == 2
+    assert sorted(p.name for p in data.rglob("*")) == before
+
+
+# ---- Stop ------------------------------------------------------------------------------------
+def stop_event(session="dashboard:a"):
+    return {"hook_event_name": "Stop", "cwd": "/", "session_key": session, "hook_continuation_count": 0}
+
+
+def test_stop_refuses_once_per_session_and_head_and_keeps_every_pair(app):
+    h, root, data, conn = app
+    record(h, conn)
+    assert run(root, "stop", stop_event())[1] == ""        # nothing drifted
+    h.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift")
+    code, out, _ = run(root, "stop", stop_event("dashboard:a"))
+    assert code == 0 and json.loads(out) == {"decision": "block", "reason": f"{P} changed; record the belief or say why not"}
+    assert run(root, "stop", stop_event("dashboard:a"))[1] == ""     # same pair: once
+    assert json.loads(run(root, "stop", stop_event("dashboard:b"))[1])["decision"] == "block"
+    pairs = json.loads((data / "stop-refusal.json").read_text())
+    head = h.repo.head()
+    assert pairs == {f"dashboard:a|{head}": head, f"dashboard:b|{head}": head}
+
+
+def test_stop_is_quiet_once_a_claim_is_recorded_at_head(app):
+    h, root, _, conn = app
+    record(h, conn)
+    h.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift")
+    record(h, conn, obj="99")
+    assert run(root, "stop", stop_event())[1] == ""
+
+
+def test_stop_at_a_new_head_counts_only_drift_since_this_sessions_last_refusal(app):
+    h, root, _, conn = app
+    record(h, conn)
+    h.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift")
+    assert json.loads(run(root, "stop", stop_event())[1])["decision"] == "block"
+    h.repo.commit({"other/n.txt": "n\n"}, "unrelated")
+    assert run(root, "stop", stop_event())[1] == ""       # P did not change after the refused HEAD
+    assert json.loads(run(root, "stop", stop_event("dashboard:new"))[1])["decision"] == "block"
+
+
+def test_stop_without_a_session_key_or_head_does_not_refuse(app):
+    h, root, data, conn = app
+    record(h, conn)
+    h.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift")
+    assert run(root, "stop", {"hook_event_name": "Stop"})[:2] == (0, "")
+    (data / "config.json").write_text(json.dumps({"repoPath": str(data)}))   # not a git work tree
+    assert run(root, "stop", stop_event())[:2] == (0, "")
+    assert not (data / "stop-refusal.json").exists()
+
+
+# ---- the store installers --------------------------------------------------------------------
+def test_upsert_twice_changes_nothing_and_keeps_foreign_keys_and_hooks(tmp_path):
+    store = tmp_path / "hooks.json"
+    foreign = {"id": "someone-else", "event": "Stop", "command": "true"}
+    store.write_text(json.dumps({"hooks": [foreign], "webhook-ctx-1": {"secret": "s"}}))
+    first = register_hooks.upsert_hooks(store, register_hooks.hook_entries())
+    snapshot = store.read_bytes()
+    second = register_hooks.upsert_hooks(store, register_hooks.hook_entries())
+    assert [a for _, a in first] == ["installed", "installed"] and [a for _, a in second] == ["unchanged", "unchanged"]
+    assert store.read_bytes() == snapshot
+    data = json.loads(store.read_text())
+    assert data["webhook-ctx-1"] == {"secret": "s"} and data["hooks"][0] == foreign
+    assert [h["id"] for h in data["hooks"]] == ["someone-else", *register_hooks.HOOK_IDS]
+    removed = register_hooks.remove_hooks(store)
+    assert [a for _, a in removed] == ["removed", "removed"]
+    assert json.loads(store.read_text()) == {"hooks": [foreign], "webhook-ctx-1": {"secret": "s"}}
+    assert [a for _, a in register_hooks.remove_hooks(store)] == ["absent", "absent"]
+
+
+def test_installed_commands_are_absolute_and_use_this_interpreter():
+    for e in register_hooks.hook_entries():
+        argv = e["command"].split()
+        assert Path(argv[0]).is_absolute() and argv[0] == sys.executable
+        assert Path(argv[1]) == HANDLER and argv[2] in ("pre-tool-use", "stop")
+    assert [e["matcher"] for e in register_hooks.hook_entries()] == ["*", ""]
+
+
+def test_an_unreadable_store_is_never_overwritten(tmp_path):
+    store = tmp_path / "hooks.json"
+    store.write_text("{broken")
+    with pytest.raises(ValueError):
+        register_hooks.upsert_hooks(store, register_hooks.hook_entries())
+    assert store.read_text() == "{broken"
+
+
+def test_repo_hook_file_has_both_entries_on_the_same_handler():
+    data = json.loads((ROOT / ".kiro" / "hooks" / "recall-gate.json").read_text())
+    assert data["version"] == "v1"
+    assert [(h["trigger"], h.get("matcher")) for h in data["hooks"]] == [("PreToolUse", "*"), ("Stop", None)]
+    assert all(h["action"]["command"].endswith(("ossuary_hook.py pre-tool-use", "ossuary_hook.py stop")) for h in data["hooks"])
+
+
+# ---- the matcher, through the host's own store --------------------------------------------------
+PROOF = textwrap.dedent("""
+    import asyncio, json, sys
+    from pathlib import Path
+    from kiro_crew.hooks import ScriptHookStore
+    store = ScriptHookStore(config_dir=Path(sys.argv[1]))
+    path = sys.argv[2]
+    async def fire(tool):
+        rs = await store.fire("PreToolUse", tool_name=tool, tool_input={"path": path, "text": "x"},
+                              session_key="dashboard:proof")
+        return [{"id": r.hook_id, "exit": r.exit_code, "blocked": r.blocked, "stderr": r.stderr.strip()} for r in rs]
+    print(json.dumps({t: asyncio.run(fire(t)) for t in ("Write File", "Read File", "write")}))
+""")
+
+
+@pytest.mark.skipif(not HOST_PY.exists(), reason="KiroCrew 0.13.0 bundled Python 3.12 is not installed")
+def test_store_level_a_write_blocks_and_a_read_passes_and_a_pipe_matcher_fires_nothing(app, tmp_path):
+    h, root, _, conn = app
+    record(h, conn)
+    crew = tmp_path / "crew"
+    handler = root / ".kiro" / "hooks" / "ossuary_hook.py"
+    entries = [{**e, "command": e["command"].replace(str(HANDLER), str(handler))} for e in register_hooks.hook_entries()]
+    pipe = {**entries[0], "id": "pipe-literal", "matcher": "write|fs_write|str_replace"}
+    register_hooks.upsert_hooks(crew / "hooks.json", [*entries, pipe])
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}
+    env["KIROCREW_HOME"] = str(crew)
+    p = subprocess.run([str(HOST_PY), "-c", PROOF, str(crew), str(h.repo.path / P)], capture_output=True, text=True,
+                       timeout=120, env=env, cwd=str(tmp_path))
+    assert p.returncode == 0, p.stderr[-2000:]
+    got = json.loads(p.stdout.strip().splitlines()[-1])
+    print("\nstore-level fire:", json.dumps(got))
+    write = {r["id"]: r for r in got["Write File"]}
+    assert set(write) == {"ossuary-recall-gate"}, "the pipe matcher is an fnmatch literal and must not fire"
+    assert write["ossuary-recall-gate"]["blocked"] and write["ossuary-recall-gate"]["exit"] == 2
+    assert write["ossuary-recall-gate"]["stderr"].startswith(f"BLOCKED: no recall for {P} at ")
+    assert [(r["id"], r["exit"], r["blocked"]) for r in got["Read File"]] == [("ossuary-recall-gate", 0, False)]
+    assert {r["id"] for r in got["write"]} == {"ossuary-recall-gate"}
+
+
+# ---- the doctor ----------------------------------------------------------------------------------
+def test_doctor_names_the_missing_server_and_the_repair_and_exits_1(tmp_path):
+    env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(tmp_path / "crew"))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       timeout=60, env=env)
+    assert p.returncode == 1
+    assert "FAIL  MCP server ossuary:" in p.stdout and "ossuary:ossuary" in p.stdout
+    assert "repair: python3 scripts/register_hooks.py" in p.stdout
+    assert "ok    hook handler exits 2 on an empty PreToolUse event" in p.stdout
+    assert "ok    10 declared paths exist" in p.stdout
+
+
+def test_doctor_passes_with_hooks_and_a_resolvable_entry(tmp_path):
+    crew, agents = tmp_path / "crew", tmp_path / ".kiro" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "kirocrew.json").write_text(json.dumps({"mcpServers": {"ossuary:ossuary": {
+        "command": sys.executable, "args": ["-s", str(ROOT / "mcp" / "server.py")]}}}))
+    register_hooks.upsert_hooks(crew / "hooks.json", register_hooks.hook_entries())
+    env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       timeout=60, env=env)
+    assert p.returncode == 0, p.stdout
+    assert "MCP server ossuary answered from /tmp with 5 tools" in p.stdout
