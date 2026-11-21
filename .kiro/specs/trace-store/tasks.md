@@ -9,7 +9,7 @@ The tests use a local helper, `tests/gitrepo.py`, that builds throwaway reposito
   - Tests: `tests/test_ts_foundations.py` (the ULID test list, store property S1, S5 path normalisation, the static import test for R1.6 and R1.7).
   - Requirements: R1.1, R1.2, R1.5 to R1.7, R4, R6.1.
 
-- [ ] 2. Connection, schema, migrations, append-only triggers
+- [x] 2. Connection, schema, migrations, append-only triggers
   - `open_store` with the four pragmas read back, migration 1 (tables, indexes, `ledger_seals`, the update, delete and replace triggers, `anchors_sealed`), the migration runner with `user_version`, backup before a later migration, and the migration lint.
   - Tests: `tests/test_ts_schema.py` (R2, R3, R10.1: eight docket states accepted and a ninth rejected, dynamic trigger discovery, `INSERT OR REPLACE` closed).
   - Requirements: R1.3, R1.4, R2, R3.
