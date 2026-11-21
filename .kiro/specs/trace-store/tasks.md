@@ -29,7 +29,7 @@ The tests use a local helper, `tests/gitrepo.py`, that builds throwaway reposito
   - Tests: `tests/test_ts_checks.py` (R9, R7.4 to R7.6, R8.2 to R8.3, R15, store properties S3 and S6).
   - Requirements: R7.4 to R7.6, R8.2, R8.3, R9, R15.
 
-- [ ] 6. `record_claim`, `rebuild_dockets` and the read path
+- [x] 6. `record_claim`, `rebuild_dockets` and the read path
   - `record_claim` with the injected checker, `rebuild_dockets`, the reads of R17, the named query registry.
   - Tests: `tests/test_ts_record_rebuild.py` (R11, R12, R17; property 3 live against rebuilt over generated histories).
   - Requirements: R10.11, R11, R12, R17.

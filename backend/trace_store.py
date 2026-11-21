@@ -520,9 +520,6 @@ def lint_migrations(migrations) -> list:
     return problems
 
 
-def _rebuild_in_tx(conn) -> None:  # replaced by the real rebuild in task 6
-    raise NotImplementedError("rebuild_dockets arrives in task 6")
-
 
 # ---------------------------------------------------------------- the docket projection
 
@@ -1114,3 +1111,137 @@ WriteTx.upsert_ticket = _upsert_ticket
 def upsert_ticket(conn, path_hash_: str, claim_id: str, commit_sha: str, checked_at: str) -> TicketRow:
     with write_txn(conn) as tx:
         return tx.upsert_ticket(path_hash_, claim_id, commit_sha, checked_at)
+
+
+# ---------------------------------------------------------------- rebuild
+
+@dataclass(frozen=True)
+class RebuildResult:
+    rows: int
+    digest: str
+
+
+def _all_projection_inputs(conn):
+    kinds: dict = {}
+    for r in conn.execute("SELECT claim_id, kind FROM anchors ORDER BY claim_id, anchor_id"):
+        kinds.setdefault(r["claim_id"], []).append(r["kind"])
+    claims = [ProjectionClaim(r["claim_id"], r["repo_id"], r["subject"], r["predicate"], r["object"], r["written_at"],
+                              r["supersedes"], tuple(sorted(kinds.get(r["claim_id"], ()))))
+              for r in conn.execute("SELECT claim_id, repo_id, subject, predicate, object, written_at, supersedes FROM claims")]
+    checks = [ProjectionCheck(r["check_id"], r["claim_id"], r["checked_at"], r["outcome"])
+              for r in conn.execute("SELECT check_id, claim_id, checked_at, outcome FROM checks")]
+    return claims, checks
+
+
+def _rebuild_in_tx(conn) -> RebuildResult:
+    rows = project_dockets(*_all_projection_inputs(conn))
+    conn.execute("DELETE FROM dockets")
+    conn.executemany("INSERT INTO dockets(claim_id, state, since, check_id) VALUES (?,?,?,?)",
+                     [(r.claim_id, r.state, r.since, r.check_id) for r in rows])
+    return RebuildResult(len(rows), hashlib.sha256(serialize_dockets(rows)).hexdigest())
+
+
+def rebuild_dockets(conn) -> RebuildResult:
+    """Throw the docket cache away and recompute it from claims (with anchors) plus checks. Leaves tickets alone."""
+    with write_txn(conn):
+        return _rebuild_in_tx(conn)
+
+
+def current_dockets(conn) -> list:
+    return [DocketRow(r["claim_id"], r["state"], r["since"], r["check_id"])
+            for r in conn.execute("SELECT * FROM dockets ORDER BY claim_id")]
+
+
+# ---------------------------------------------------------------- record_claim
+
+@dataclass(frozen=True)
+class RecordResult:
+    claim_id: str
+    state: str
+    since: str
+    check_id: str | None
+    anchors: tuple
+
+
+def record_claim(conn, repo_path, claim_input: ClaimInput, *, checker: Callable, clock: Clock | None = None) -> RecordResult:
+    """Prepare (git, no transaction), insert (one transaction), then run one check at HEAD before answering.
+
+    The checker is injected so this module never imports the validity engine.
+    """
+    if not callable(checker):
+        raise TypeError("record_claim needs a checker(conn, claim_id)")
+    prepared = prepare_claim(repo_path, claim_input)
+    with write_txn(conn, clock=clock) as tx:
+        claim = tx.insert_claim(prepared)
+    docket = get_docket(conn, claim.claim_id)
+    if docket.state != "QUARANTINED":
+        try:
+            checker(conn, claim.claim_id)
+        except Exception as exc:
+            raise CheckerFailed(claim.claim_id, exc) from exc
+        if get_latest_check(conn, claim.claim_id) is None:
+            raise CheckNotRecorded(f"the checker returned without recording a check for {claim.claim_id}")
+        docket = get_docket(conn, claim.claim_id)
+    return RecordResult(claim.claim_id, docket.state, docket.since, docket.check_id, tuple(get_anchors(conn, claim.claim_id)))
+
+
+# ---------------------------------------------------------------- read path
+
+def get_claim(conn, claim_id):
+    r = conn.execute(QUERIES["Q1"], (claim_id,)).fetchone()
+    return _claim(r) if r else None
+
+
+def get_anchors(conn, claim_id) -> list:
+    return [_anchor(r) for r in conn.execute(QUERIES["Q2"], (claim_id,))]
+
+
+def get_docket(conn, claim_id):
+    r = conn.execute(QUERIES["Q6"], (claim_id,)).fetchone()
+    return DocketRow(r["claim_id"], r["state"], r["since"], r["check_id"]) if r else None
+
+
+def get_latest_check(conn, claim_id):
+    r = conn.execute(QUERIES["Q3"], (claim_id,)).fetchone()
+    return _check(r) if r else None
+
+
+def list_checks(conn, claim_id) -> list:
+    return [_check(r) for r in conn.execute(QUERIES["Q4"], (claim_id,))]
+
+
+def list_evidence(conn, claim_id) -> list:
+    return [EvidenceRecord(**dict(r)) for r in conn.execute(QUERIES["Q14"], (claim_id,))]
+
+
+def list_claims(conn, repo_id, *, before: str | None = None, limit: int = 50) -> list:
+    """Newest first, paginated by claim_id."""
+    return [_claim(r) for r in conn.execute(QUERIES["Q13"], (repo_id, before or "\x7f", limit))]
+
+
+def list_dockets(conn, repo_id, states: Sequence[str] = DOCKET_STATES) -> list:
+    states = tuple(states)
+    if not states:
+        return []
+    sql = QUERIES["Q7"].format(marks=",".join("?" * len(states))) + " ORDER BY d.claim_id"
+    return [DocketRow(r["claim_id"], r["state"], r["since"], r["check_id"]) for r in conn.execute(sql, (repo_id, *states))]
+
+
+def claims_anchored_at(conn, repo_id, path) -> list:
+    """Claims with an anchor at `path`. Validity uses this, never scope_paths."""
+    return sorted(r[0] for r in conn.execute(QUERIES["Q11"], (_lexical_normalise(path), repo_id)))
+
+
+def claims_scoped_to(conn, repo_id, path) -> list:
+    """Claims whose scope_paths contain `path` exactly. Retrieval scoping only."""
+    return sorted(r[0] for r in conn.execute(QUERIES["Q12"], (repo_id, _lexical_normalise(path))))
+
+
+def get_ticket(conn, path_hash_):
+    r = conn.execute(QUERIES["Q15"], (path_hash_,)).fetchone()
+    return TicketRow(**dict(r)) if r else None
+
+
+def claim_group(conn, repo_id, subject, predicate) -> list:
+    """Every claim sharing (repo_id, subject, predicate), ordered by claim_id."""
+    return sorted((_claim(r) for r in conn.execute(QUERIES["Q9"], (repo_id, subject, predicate))), key=lambda c: c.claim_id)
