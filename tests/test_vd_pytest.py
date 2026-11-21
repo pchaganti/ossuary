@@ -103,9 +103,8 @@ def test_a_failing_test_is_refuted_and_never_contradicted(h12):
 
 @pytest.mark.parametrize("node,reason", [
     ("tests/test_syntax.py::test_x", Reason.TEST_NOT_FOUND),             # the static check cannot read it either
-    # pytest 9.2.0 exits 4 ("found no collectors") for a node id in a module that fails to import; a file-level
-    # run exits 2. Design 8.3 says 2; the verdict is UNRESOLVED either way, only the reason label differs.
-    ("tests/test_import.py::test_x", Reason.TEST_USAGE_ERROR),
+    # pytest 9.2.0 exits 4 here and 2 for a file-level run; both map to TEST_COLLECTION_ERROR (design 8.3).
+    ("tests/test_import.py::test_x", Reason.TEST_COLLECTION_ERROR),
 ])
 def test_modules_that_do_not_import_are_not_refuted(h12, node, reason):
     repo, head = h12
@@ -213,7 +212,7 @@ def test_head_moving_during_the_runs_is_refused(tmp_path):
     (False, False, None, None, (Verdict.UNRESOLVED, Reason.TEST_INTERPRETER)),
     (True, True, None, None, (Verdict.UNRESOLVED, Reason.TEST_TIMEOUT)),
     (True, False, 5, None, (Verdict.UNRESOLVED, Reason.TEST_NOT_COLLECTED)),
-    (True, False, 4, None, (Verdict.UNRESOLVED, Reason.TEST_USAGE_ERROR)),
+    (True, False, 4, None, (Verdict.UNRESOLVED, Reason.TEST_COLLECTION_ERROR)),
     (True, False, 3, None, (Verdict.UNRESOLVED, Reason.TEST_INTERNAL_ERROR)),
     (True, False, 2, JunitCounts(1, 1, 0, 0), (Verdict.UNRESOLVED, Reason.TEST_COLLECTION_ERROR)),
     (True, False, 1, None, (Verdict.UNRESOLVED, Reason.TEST_NO_REPORT)),
@@ -226,6 +225,14 @@ def test_head_moving_during_the_runs_is_refused(tmp_path):
 ])
 def test_classification_table(started, timed_out, code, counts, want):
     assert v.classify_pytest(started=started, timed_out=timed_out, exit_code=code, counts=counts) == want
+
+
+def test_exits_2_and_4_share_one_verdict_and_label():
+    for counts in (None, JunitCounts(1, 1, 0, 0)):
+        assert v.classify_pytest(started=True, timed_out=False, exit_code=2, counts=counts) == \
+            v.classify_pytest(started=True, timed_out=False, exit_code=4, counts=counts) == \
+            (Verdict.UNRESOLVED, Reason.TEST_COLLECTION_ERROR)
+    assert not hasattr(Reason, "TEST_USAGE_ERROR")
 
 
 def test_junit_parsing():

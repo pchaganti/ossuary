@@ -59,7 +59,7 @@ Reason    = SHALLOW | RECORDED_OBJECT_MISSING | TREE_UNREADABLE | SOURCE_UNREADA
           | CAP_EXCEEDED | TOO_LARGE | TYPE_CHANGED | NO_REPO_EVIDENCE | UNSUPPORTED_KIND
           | NO_ANCHORS | NOT_RERUN | SPAN_DECIDES
           | TEST_NOT_FOUND | UNSUPPORTED_TEST_FRAMEWORK | TEST_TIMEOUT | TEST_COLLECTION_ERROR
-          | TEST_ERROR | TEST_SKIPPED | TEST_NOT_COLLECTED | TEST_USAGE_ERROR
+          | TEST_ERROR | TEST_SKIPPED | TEST_NOT_COLLECTED
           | TEST_INTERNAL_ERROR | TEST_NO_REPORT | TEST_INTERPRETER
 
 FirstChange   commit, committed_at | None, subject | None, unavailable: RECORDED_COMMIT_MISSING
@@ -280,9 +280,8 @@ On timeout the engine calls `os.killpg(pgid, SIGKILL)`, waits, and records `time
 | Interpreter not found, or process did not start | `UNRESOLVED`, `TEST_INTERPRETER` |
 | Timed out | `UNRESOLVED`, `TEST_TIMEOUT` |
 | Exit 5 | `UNRESOLVED`, `TEST_NOT_COLLECTED` |
-| Exit 4 | `UNRESOLVED`, `TEST_USAGE_ERROR` (bad node id, unknown option, missing plugin flag) |
+| Exit 4 or exit 2 | `UNRESOLVED`, `TEST_COLLECTION_ERROR`. pytest is unpinned in this repository, so both codes take one label. Measured with pytest 9.2.0: a node id in a module that will not import exits 4 ("found no collectors"); the same module run by file exits 2. Exit 4 also covers a bad node id, an unknown option and a missing plugin flag |
 | Exit 3 | `UNRESOLVED`, `TEST_INTERNAL_ERROR` |
-| Exit 2 | `UNRESOLVED`, `TEST_COLLECTION_ERROR` (the test module would not import, or collection failed) |
 | Exit 0 or 1, report missing or unparseable | `UNRESOLVED`, `TEST_NO_REPORT`. Includes `No module named pytest`, which exits 1 with no report |
 | Report has at least one `<failure>` | `REFUTED` |
 | Report has `<error>` and no `<failure>` (fixture or setup error) | `UNRESOLVED`, `TEST_ERROR` |

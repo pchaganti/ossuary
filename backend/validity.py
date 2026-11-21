@@ -74,7 +74,6 @@ class Reason(StrEnum):
     TEST_ERROR = "TEST_ERROR"
     TEST_SKIPPED = "TEST_SKIPPED"
     TEST_NOT_COLLECTED = "TEST_NOT_COLLECTED"
-    TEST_USAGE_ERROR = "TEST_USAGE_ERROR"
     TEST_INTERNAL_ERROR = "TEST_INTERNAL_ERROR"
     TEST_NO_REPORT = "TEST_NO_REPORT"
     TEST_INTERPRETER = "TEST_INTERPRETER"
@@ -1012,7 +1011,9 @@ def classify_pytest(*, started: bool, timed_out: bool, exit_code, counts):
         return Verdict.UNRESOLVED, Reason.TEST_INTERPRETER
     if timed_out:
         return Verdict.UNRESOLVED, Reason.TEST_TIMEOUT
-    fixed = {5: Reason.TEST_NOT_COLLECTED, 4: Reason.TEST_USAGE_ERROR, 3: Reason.TEST_INTERNAL_ERROR,
+    # pytest is unpinned in this repository: 9.2.0 exits 4 for a node id in a module that will not import and 2
+    # for the same module run by file, so 2 and 4 share one verdict and one label rather than one asserted number.
+    fixed = {5: Reason.TEST_NOT_COLLECTED, 4: Reason.TEST_COLLECTION_ERROR, 3: Reason.TEST_INTERNAL_ERROR,
              2: Reason.TEST_COLLECTION_ERROR}
     if exit_code in fixed:
         return Verdict.UNRESOLVED, fixed[exit_code]
