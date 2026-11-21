@@ -6,3 +6,5 @@ out/
 *.m4a
 *.db
 .env
+proposals/
+judging/

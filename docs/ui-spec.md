@@ -91,21 +91,23 @@ Header carries the count of claims needing review, three filters and one refresh
 ┌ Evidence ─────────────────────────────── STALE ──┐
 │ PaymentProviderV1 is used by PaymentService…     │
 ├──────────────────────────────────────────────────┤
-│ RECORDED  a73f21c        CURRENT  4e88c1a        │
-│ 9c1f…                    ████ drift band ████    │
+│ PaymentService.resolve, symbol span              │
+│ RECORDED d41a…   ██ drift ██   CURRENT 7be2…     │
+│ at a73f21c                     at HEAD c3d90e4   │
 │ first change  b02c915 · Nov 17, 14:22            │
+│ file blob 9c1f… 4e88…, context only              │
 ├──────────────────────────────────────────────────┤
-│ CHECKS    b02c915  STALE   span 9c1f → 4e88      │
-│           a73f21c  VALID   test passed           │
+│ CHECKS    c3d90e4  STALE   span d41a → 7be2      │
+│           a73f21c  VALID   anchors resolved      │
 ├──────────────────────────────────────────────────┤
-│ ANCHORS   path_blob ✓  symbol_span ✓  test_node ✓│
+│ ANCHORS   path_blob – symbol_span ✗ test_node ✓  │
 │           config_key ·          external ·       │
 ├──────────────────────────────────────────────────┤
 │ [Re-check]   [Copy evidence]   [Open at commit]  │
 └──────────────────────────────────────────────────┘
 ```
 
-The drift band is the hero. Two cards, the recorded hash on the left at four characters plus ellipsis, the current on the right, a red band between them sized to the claim's width, and the first change as commit plus local time. On a symbol claim the two cards are span hashes and the label names the symbol, because the span is what decides the state. The file's blob sits under the band as one muted line, `file blob 9c1f… 4e88…, context only`, never coloured: a blob that moved while the span held is not drift, and the panel must not imply that it is. Under it, the check history newest first, one line each: commit, outcome chip, and what changed. Under that, the five anchors with a tick, a dash, or `·` for a kind that is schema-only in v1. The whole screen fits one panel width without horizontal scrolling at 380px.
+The drift band is the hero. Two cards, the recorded hash on the left at four characters plus ellipsis, the current on the right, a red band between them sized to the claim's width. Under each card sits the commit it belongs to: the commit the claim was recorded at, and the HEAD the latest check ran at. Those are different commits from the one that first changed the symbol, which is the next line, as commit plus local time. On a symbol claim the two cards are span hashes and the header line names the symbol, because the span is what decides the state. The file's blob sits under the band as one muted line, `file blob 9c1f… 4e88…, context only`, never coloured: a blob that moved while the span held is not drift, and the panel must not imply that it is. The mock draws all three kinds of hash with different values on purpose, so a build cannot pass by showing one hash twice. Under it, the check history newest first, one line each: the HEAD the check ran at, an outcome chip, and what changed. A record-time check reads `anchors resolved`, never `test passed`, because a shallow check proves the test node still resolves and does not run it. Under that, the five anchors, each with one mark: `✓` resolves and matches, `✗` moved or failing and deciding the state, `–` moved but context only (a `path_blob` beside a `symbol_span` on the same path), and `·` for a kind that is schema-only in v1. The whole screen fits one panel width without horizontal scrolling at 380px.
 
 | State | What it shows |
 | --- | --- |
@@ -137,13 +139,13 @@ Grouped by month, one row per dead belief: the claim, its terminal state, what r
 | Empty | "Nothing has died here yet." |
 | Error | Same banner pattern, same rule about timestamps |
 
-Two actions sit above the list. **Run sweep now** starts the same nightly job by id, so the button and the schedule cannot drift. **Audit a claim** opens a chat seeded with the recall prompt for the selected row, which is the page's one way back into the conversation. That second button is drawn only when the SDK's `useChatLauncher` is present, which is the call 0.13.0 ships at seam 9; `createChat` and `permissions.chatLaunch` belong to a later seam and are not in this release, and a host without the launcher keeps the same action one keystroke away in the Cmd+K row rather than showing an error. Text buttons, no icons.
+Two actions sit above the list. **Run sweep now** starts the same nightly job by id, so the button and the schedule cannot drift. **Audit a claim** opens an unsent draft chat with the Auditor agent, seeded with the recall prompt for the selected row, which is the page's one way back into the conversation. That second button is drawn only when the SDK's `useChatLauncher` is present, which is the call 0.13.0 ships at seam 9 (`openChat` takes `message`, `autoSend: false` and `agent`); `createChat` and `permissions.chatLaunch` belong to a later seam and are not in this release, and a host without the launcher keeps the same action one keystroke away in the Cmd+K row rather than showing an error. Text buttons, no icons.
 
 ## 6. Native affordances
 
 - **Badge.** `useNavBadge` on the Graveyard page: claims awaiting review, capped at `99+`. App code runs only while one of its surfaces is mounted (#24057, open and not planned), so the count is computed on mount and again after the page starts a run, because no job event exists to refresh it. The badge is a shortcut, not a guarantee.
 - **File menu item.** "Ossuary: claims about this file". The row declares `when.extensions: ["py", "ts", "tsx", "js"]`, so it does not appear on a README or an image. The host posts the selected path to our endpoint and does not navigate, so the endpoint stores the path as the Docket's pending filter and answers `{"message": "3 claims about src/payments/service.py", "url": "/apps/ossuary"}`, which the host draws as a toast with a link. The panel applies the stored filter the next time it mounts.
-- **Command row.** "Audit a claim", text argument, seeds the chat with `recall_claims(<arg>)`.
+- **Command row.** "Audit a claim", text argument, opens a new session as the Auditor (the manifest's `agent` field) with `recall_claims(<arg>)` in the composer.
 - **Audit line.** One line per refusal in Crew's audit log: `ossuary denied write src/payments/service.py (STALE, b02c915)`.
 
 ## 7. What Kiro must not invent

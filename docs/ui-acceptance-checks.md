@@ -190,7 +190,7 @@ PASS: the badge equals that count, or `99+` when it exceeds 99. `VALID`, `SUPERS
 
 **D2. File menu.** Right-click a `.py` file in the tree, choose "Ossuary: claims about this file". PASS: a toast saying `N claims about <path>` whose link opens `/apps/ossuary`; the panel's next mount shows the filter applied once, and a refresh does not reapply it. Right-click a `.md` file: no such row.
 
-**D3. Cmd+K row.** PASS: "Audit a claim" appears, taking text, and the composer opens with the recall prompt for that text.
+**D3. Cmd+K row.** PASS: "Audit a claim" appears, taking text, and the new session runs as the Auditor with the recall prompt for that text in the composer.
 
 **D4. Chat launch, capability gate.** Confirm `useChatLauncher` is present in the SDK at this seam. PASS: on a host without it the button is absent and the Cmd+K row still reaches the prompt; on a host with it the button opens a chat seeded with `recall_claims(<claim>)`. A visible button that throws on click is a FAIL.
 
