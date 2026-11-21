@@ -24,7 +24,7 @@ Test repositories come from `tests/gitrepo.py` (local, fixed dates, `core.autocr
   - Tests: `tests/test_vd_pytest.py` (R12 against the H12 histories: passing, failing, deleted, collection error, setup error, skipped, timeout, no tests, missing interpreter; R12.8 dirty tree; R12.13 no non-git process when `rerun_tests` is false).
   - Requirements: R11.5, R12.
 
-- [ ] 5. `validate`, `validate_many`, `needs_rerun`
+- [x] 5. `validate`, `validate_many`, `needs_rerun`
   - Session assembly, prefetch, the batch bound, canonical output order.
   - Tests: `tests/test_vd_validate.py` (acceptance 1 to 10 end to end, property 1, property 5, store property V1, R16.1 to R16.5, R17).
   - Requirements: R5, R13, R16, R17.

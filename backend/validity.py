@@ -1082,3 +1082,117 @@ class DeepSession(GitSession):
     def assert_head_unchanged(self):
         if self._results and self.resolve_head() != self.head():
             raise HeadMoved("HEAD moved while tests ran; no row is written")
+
+
+# ---------------------------------------------------------------- validate, validate_many (design 2, 10)
+
+class ClaimResult(NamedTuple):
+    claim_id: str
+    outcome: Outcome
+    detail: CheckDetail
+
+
+def _load(conn, claim_ids):
+    ids = sorted(set(claim_ids))
+    claims, anchors = {}, {}
+    for cid in ids:
+        c = trace_store.get_claim(conn, cid)
+        if c is None:
+            raise trace_store.UnknownClaim(f"no claim {cid}")
+        claims[cid] = c
+        anchors[cid] = trace_store.get_anchors(conn, cid)
+    return ids, claims, anchors
+
+
+def _session(repo, rerun_tests, *, python=None, test_timeout_s=TEST_TIMEOUT_S, runner=None, pytest_runner=None):
+    if rerun_tests:
+        return DeepSession(repo, python=python, test_timeout=test_timeout_s, runner=runner, pytest_runner=pytest_runner)
+    return GitSession(repo, runner=runner)
+
+
+def _prefetch(session, claims, anchors):
+    """One ls-tree per 200 paths, one batch-check, one batch read for the whole screen."""
+    shallow = session.shallow()
+    paths, objects = set(), set()
+    for cid, anchor_list in anchors.items():
+        objects.add(f"{claims[cid].commit_sha}^{{commit}}")
+        for a in anchor_list:
+            if a.kind in ("path_blob", "symbol_span") and not shallow:
+                paths.add(a.path)
+                if a.kind == "path_blob":
+                    objects.add(a.blob_sha)
+            elif a.kind == "test_node" and a.test_node:
+                paths.add(a.test_node.partition("::")[0])
+    session.prefetch_tree(paths)
+    session.prefetch_objects(objects)
+    need = set()
+    for anchor_list in anchors.values():
+        for a in anchor_list:
+            p = a.path if a.kind == "symbol_span" and not shallow else (
+                a.test_node.partition("::")[0] if a.kind == "test_node" and a.test_node else None)
+            if p is None:
+                continue
+            try:
+                e = session.tree_entry(p)
+            except FactUnavailable:
+                continue
+            if e is not None and e.type == "blob":
+                need.add(e.sha)
+    session.prefetch_blobs(need)
+
+
+def _run_session(session, ids, claims, anchors, rerun_tests) -> list:
+    head = session.head()
+    _prefetch(session, claims, anchors)
+    raw = {cid: evaluate_claim(claims[cid], anchors[cid], session, head=head, rerun_tests=rerun_tests,
+                               runs=getattr(session, "runs", None)) for cid in ids}
+    if rerun_tests:
+        session.assert_head_unchanged()
+    commits = {f.first_change.commit for r in raw.values() for f in r.detail.findings
+               if f.first_change and f.first_change.commit}
+    info = session.commit_info(commits)
+    ancestry = {}
+    for cid in ids:
+        if any(f.verdict is Verdict.DRIFT for f in raw[cid].detail.findings):
+            c = claims[cid].commit_sha
+            if c not in ancestry:
+                ancestry[c] = session.is_ancestor(c) if session.commit_exists(c) else None
+    out = []
+    for cid in ids:
+        drifted = any(f.verdict is Verdict.DRIFT for f in raw[cid].detail.findings)
+        # Only a claim's own drift asks the ancestry question, so a batch neighbour cannot change its detail (V1).
+        res = attach_commit_info(raw[cid], info, ancestry.get(claims[cid].commit_sha) if drifted else None)
+        out.append(ClaimResult(cid, res.outcome, res.detail))
+    return out
+
+
+def validate_many(conn, repo, claim_ids, rerun_tests: bool = False, *, python=None, test_timeout_s=TEST_TIMEOUT_S,
+                  runner=None, pytest_runner=None) -> list:
+    """One session for a screen of claims. Writes nothing. Results sorted by claim_id; each equals validate()."""
+    ids, claims, anchors = _load(conn, claim_ids)
+    if not ids:
+        return []
+    session = _session(repo, rerun_tests, python=python, test_timeout_s=test_timeout_s, runner=runner,
+                       pytest_runner=pytest_runner)
+    return _run_session(session, ids, claims, anchors, rerun_tests)
+
+
+def validate(conn, repo, claim_id, rerun_tests: bool = False, **kw) -> ValidationResult:
+    """`(outcome, detail)` for one claim at the current HEAD. Writes nothing."""
+    (r,) = validate_many(conn, repo, [claim_id], rerun_tests, **kw)
+    return ValidationResult(r.outcome, r.detail)
+
+
+def needs_rerun(conn, repo, claim_id, *, runner=None) -> bool:
+    """True when a test anchor's file changed since the recorded commit. It changes no outcome."""
+    claim = trace_store.get_claim(conn, claim_id)
+    if claim is None:
+        raise trace_store.UnknownClaim(f"no claim {claim_id}")
+    s = GitSession(repo, runner=runner)
+    head = s.head()
+    for a in trace_store.get_anchors(conn, claim_id):
+        if a.kind == "test_node" and a.test_node:
+            code, out, _ = s._git("rev-list", "-1", f"{claim.commit_sha}..{head}", "--", a.test_node.partition("::")[0])
+            if code != 0 or out.strip():
+                return True
+    return False
