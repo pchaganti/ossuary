@@ -522,3 +522,81 @@ def lint_migrations(migrations) -> list:
 
 def _rebuild_in_tx(conn) -> None:  # replaced by the real rebuild in task 6
     raise NotImplementedError("rebuild_dockets arrives in task 6")
+
+
+# ---------------------------------------------------------------- the docket projection
+
+@dataclass(frozen=True)
+class ProjectionClaim:
+    """What the projection may read of a claim. There is no claim_text field on purpose."""
+    claim_id: str
+    repo_id: str
+    subject: str
+    predicate: str
+    object: str
+    written_at: str
+    supersedes: str | None
+    anchor_kinds: tuple
+
+
+@dataclass(frozen=True)
+class ProjectionCheck:
+    check_id: str
+    claim_id: str
+    checked_at: str
+    outcome: str
+
+
+@dataclass(frozen=True)
+class DocketRow:
+    claim_id: str
+    state: str
+    since: str
+    check_id: str | None
+
+
+def project_dockets(claims: Sequence[ProjectionClaim], checks: Sequence[ProjectionCheck]) -> list:
+    """Pure: the docket of every claim, from claims (with anchor kinds) and checks.
+
+    Precedence: QUARANTINED > SUPERSEDED > CONTRADICTED > the latest check's outcome.
+    CONTRADICTED applies only among claims whose base state is VALID.
+    """
+    latest: dict = {}
+    for c in checks:
+        cur = latest.get(c.claim_id)
+        if cur is None or c.check_id > cur.check_id:
+            latest[c.claim_id] = c
+    successors = {c.supersedes for c in claims if c.supersedes}
+    base: dict = {}
+    for c in claims:
+        if not any(k in RESOLVABLE_KINDS for k in c.anchor_kinds):
+            base[c.claim_id] = "QUARANTINED"
+        elif c.claim_id in successors:
+            base[c.claim_id] = "SUPERSEDED"
+        elif c.claim_id not in latest:
+            base[c.claim_id] = "UNVERIFIABLE"
+        else:
+            base[c.claim_id] = latest[c.claim_id].outcome
+    groups: dict = {}
+    for c in claims:
+        if base[c.claim_id] == "VALID":
+            groups.setdefault((c.repo_id, c.subject, c.predicate), []).append(c)
+    contradicted = set()
+    for members in groups.values():
+        if len({m.object for m in members}) >= 2:
+            contradicted.update(m.claim_id for m in members)
+    rows = []
+    for c in claims:
+        state = "CONTRADICTED" if c.claim_id in contradicted else base[c.claim_id]
+        chk = None if state == "QUARANTINED" else latest.get(c.claim_id)
+        rows.append(DocketRow(c.claim_id, state, chk.checked_at if chk else c.written_at, chk.check_id if chk else None))
+    return sorted(rows, key=lambda r: r.claim_id)
+
+
+def serialize_dockets(rows) -> bytes:
+    """Canonical bytes of a docket set: what 'byte-identical' means for rebuild (R11.4)."""
+    lines = []
+    for r in sorted(rows, key=lambda r: r.claim_id):
+        lines.append(json.dumps({"check_id": r.check_id, "claim_id": r.claim_id, "since": r.since, "state": r.state},
+                                sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+    return ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")

@@ -14,7 +14,7 @@ The tests use a local helper, `tests/gitrepo.py`, that builds throwaway reposito
   - Tests: `tests/test_ts_schema.py` (R2, R3, R10.1: eight docket states accepted and a ninth rejected, dynamic trigger discovery, `INSERT OR REPLACE` closed).
   - Requirements: R1.3, R1.4, R2, R3.
 
-- [ ] 3. The docket projection
+- [x] 3. The docket projection
   - `ProjectionClaim`, `ProjectionCheck`, `DocketRow`, `project_dockets`, `serialize_dockets` (design 6.1 to 6.3, 6.6). Pure, no database.
   - Tests: `tests/test_ts_projection.py` (properties 8 and 9, store property S4, permutation invariance, no `claim_text` field, the eight-state table).
   - Requirements: R10.1 to R10.9, R10.12.
