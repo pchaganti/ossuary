@@ -153,11 +153,11 @@ Acceptance criteria:
 
 ### R9. First-drift query
 
-User story: As the Evidence Inspector, I want the commit where a path first changed after the claim was recorded, so that the drift line is true.
+User story: As the Evidence Inspector, I want the commit where the evidence first changed after the claim was recorded (the file for a `path_blob`, the cited symbol for a `symbol_span`), so that the drift line is true.
 
 Acceptance criteria:
 
-1. WHEN a `DRIFT` finding needs its first change THEN the system SHALL run `git rev-list --reverse <recorded_commit>..<head> -- <path>` and take the first line of the output. It SHALL NOT add `-n`, `--max-count`, `--first-parent`, `--full-history`, `--follow` or `--topo-order`.
+1. WHEN a `DRIFT` finding needs its first change THEN the system SHALL take its candidate commits from `git rev-list --reverse <recorded_commit>..<head> -- <path>` read oldest first. For a `path_blob` the first candidate is the first change. It SHALL NOT add `-n`, `--max-count`, `--first-parent`, `--full-history`, `--follow` or `--topo-order`.
 2. WHEN the output is read THEN the system SHALL read the whole output before taking the first line, because `--reverse` is applied after traversal.
 3. WHEN the generated history H1 is checked THEN the returned commit SHALL equal the earliest commit after the recorded commit that touched the path, and its recorded commit date SHALL equal the known date. A second path touched later, and a commit touching other files between them, SHALL NOT change the result.
 4. WHEN the recorded commit is not present in the object store THEN `first_change` SHALL be unavailable with reason `RECORDED_COMMIT_MISSING` and the finding SHALL still be `DRIFT`.
@@ -165,6 +165,10 @@ Acceptance criteria:
 6. WHEN the recorded commit is not an ancestor of the head (`git merge-base --is-ancestor`, exit 1) THEN `detail` SHALL carry `recorded_is_ancestor: false`. The outcome is unaffected.
 7. WHEN several drifted anchors share a recorded commit and a path THEN the system SHALL run one `rev-list` for the pair per session.
 8. WHEN the commit date and subject are read THEN the system SHALL use one `git log --no-walk=unsorted` call for all first-change commits of the session, and SHALL store the date as `YYYY-MM-DDTHH:MM:SS.mmmZ` in UTC, the subject truncated to 200 characters.
+9. WHEN a `symbol_span` finding is `DRIFT` THEN its first change SHALL be the oldest candidate commit at which the located span's hash differs from the recorded `span_sha`, and SHALL NOT be a candidate that touched the file while the span held. A span that cannot be located at a candidate counts as differing. This follows from the precedence rule (R6): a neighbour edit is not drift, so it cannot be the first drift either. *(regression: `tests/test_vd_span_drift.py`, the terminal session of the kill gate: a neighbour edit stays `VALID`, the later span edit goes `STALE` and names the span commit)*
+10. WHEN a `symbol_span` has exactly one candidate THEN the system SHALL name it without reading a blob: the path did not change again, so that commit holds the HEAD content, whose span already differs. WHEN it has more than one THEN the system SHALL read every candidate's blob in one `cat-file --batch` (A12) and walk them oldest first.
+11. WHEN no candidate's span differs from the recorded one THEN `first_change` SHALL be unavailable with reason `NO_COMMIT_IN_RANGE`, and the finding SHALL still be `DRIFT`.
+12. WHEN a span changes, reverts, and changes again THEN the first change SHALL be the first of those changes.
 
 ### R10. Symbol locator
 

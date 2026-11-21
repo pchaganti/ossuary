@@ -104,7 +104,7 @@ Two things in the table differ from the decided pseudocode on purpose. A `symbol
 4. `rank_outcome(findings)`.
 5. `decisive` is the ids of the findings whose verdict produced the outcome, sorted, empty for `VALID`.
 
-The first-change lookup happens only for `DRIFT` findings that survive step 3, so a demoted blob does not cost a `rev-list`. To make that possible the precedence step runs on findings that carry `first_change=None`, and first changes are attached to the survivors afterwards.
+The first-change lookup happens only for `DRIFT` findings that survive step 3, so a demoted blob does not cost a `rev-list`. To make that possible the precedence step runs on findings that carry `first_change=None`, and first changes are attached to the survivors afterwards. A `path_blob` survivor takes the first A7 candidate. A `symbol_span` survivor takes the first A7 candidate at which its span hash differs from the recorded one (A12), so the drift line names the commit that changed the symbol and never a neighbour edit; this is the precedence rule applied to the timeline.
 
 ## 5. The ranking
 
@@ -150,7 +150,8 @@ All git goes through one function `_git(args, *, stdin=None, timeout)` that buil
 | A4 | `ls-tree -z --full-tree <H> -- <P1> ... <Pn>` (n at most 200) | 0: parse `<mode> <type> <sha>\t<path>` records; no record for a path means absent. Non-zero: retry each path alone; a path that still fails is `TREE_UNREADABLE` | path presence, current blob sha, type |
 | A5 | `cat-file --batch-check`, stdin one name per line: each recorded `blob_sha`, and `<C>^{commit}` for each recorded commit of a drifted anchor | 0: a line `<name> <type> <size>` or `<name> missing`. Non-zero: `GitError` | object existence, recorded commit existence |
 | A6 | `cat-file --batch`, stdin one blob sha per line | 0: for each, `<sha> <type> <size>\n` then `size` bytes then `\n`, or `<sha> missing\n`. A `missing` is `SOURCE_UNREADABLE`. Non-zero: `GitError` | source for the locator and test resolution |
-| A7 | `rev-list --reverse <C>..<H> -- <P>` | 0: first line of the whole stdout is the first change; empty means `NO_COMMIT_IN_RANGE`. Non-zero: `first_change` unavailable (`GIT_ERROR`, or `TIMEOUT`), outcome unaffected | first drift |
+| A7 | `rev-list --reverse <C>..<H> -- <P>` | 0: the whole stdout, oldest first, is the candidate list; for a `path_blob` the first line is the first change; empty means `NO_COMMIT_IN_RANGE`. Non-zero: `first_change` unavailable (`GIT_ERROR`, or `TIMEOUT`), outcome unaffected | first drift candidates |
+| A12 | `cat-file --batch`, stdin `<c>:<P>` for every A7 candidate of a drifted `symbol_span` with more than one candidate | parsed as A6; a `missing` counts as a changed span. Non-zero: `GitError` | first commit where the span hash changed |
 | A8 | `log --no-walk=unsorted -z --format=%H%x1f%cI%x1f%s <c1> <c2> ...` | 0: NUL-separated records. Non-zero: dates and subjects unavailable, commit ids kept | date and subject |
 | A9 | `merge-base --is-ancestor <C> <H>` | 0 ancestor, 1 not an ancestor, other: unknown (`null`) | `recorded_is_ancestor` |
 | A10 | `status --porcelain=v1 -z --untracked-files=no --ignore-submodules=all` | 0: empty stdout means clean. Non-zero: `GitError`. Deep checks only | `WorktreeDirty` |
@@ -181,7 +182,7 @@ One quirk found while checking: when the pathspec list contains both a directory
 | tree entries | one `ls-tree` per 200 paths | one session, keyed by `(H, path)` |
 | object existence | one `cat-file --batch-check` for all recorded hashes | one session |
 | blob content | one `cat-file --batch` for all needed blobs | one session |
-| first change | one `rev-list` per distinct `(C, P)` | one session |
+| first change | one `rev-list` per distinct `(C, P)`, plus one `cat-file --batch` per drifted span whose path has more than one candidate | one session |
 
 Nothing survives a session. The repository can change between two checks: a branch moves, a gc prunes an object, a clone is deepened. A cached "this object exists" or "this repo is shallow" would be the exact kind of stale fact the product exists to refuse. The cost is a handful of processes per call, which the batch design (section 10) amortises. `fsck`, `gc`, `count-objects` and `cat-file --batch-all-objects` are never run.
 
@@ -365,7 +366,7 @@ There is no state in which a row exists and the check is unfinished. Everything 
 2. One session: A2, A3.
 3. Load each claim's anchors. Collect the distinct set of paths (`path_blob`, `symbol_span`, and the file part of each `test_node`), the distinct recorded blob hashes, and the distinct recorded commits.
 4. A4 over the paths in chunks of 200. A5 once over the hashes and recorded commits that matter. A6 once over the distinct blobs that a `symbol_span` or `test_node` anchor needs, skipping any that A5 or A4 already showed unreadable.
-5. Evaluate each claim against the memoised facts. Drift anchors request A7 for their `(C, P)`; a memo means each pair runs once. After all claims, one A8 for all first-change commits and one A9 per distinct recorded commit.
+5. Evaluate each claim against the memoised facts. Drift anchors request A7 for their `(C, P)`; a memo means each pair runs once. A drifted span with more than one candidate adds one A12, memoised by `(C, P, symbol, span_sha)`. After all claims, one A8 for all first-change commits and one A9 per distinct recorded commit.
 6. Return results sorted by `claim_id`.
 
 Outcome independence: a claim's findings are a function of its own anchors and of memoised facts keyed by `(head, path)`, `sha` or `(commit, path)`. No fact is an accumulator, and the memo is filled the same way whatever the visiting order. Property V1 permutes ids and compares to single `validate` calls.
@@ -382,6 +383,7 @@ Budget for the fixture screen (50 claims, 40 distinct paths, 10 drifted paths, 5
 | A7 `rev-list` | at most 10 |
 | A8 `log --no-walk` | 1 |
 | A9 `merge-base` | at most 5 |
+| A12 span walk | 0 (each drifted path has one candidate) |
 | Total | at most 21; stated bound 25 |
 
 The wall-time target is 500 ms on the 2,000-commit fixture, which at roughly 5 to 10 ms per process is the same arithmetic. The count is asserted in the test suite and the time is reported by a non-gating benchmark, because time varies by machine and the count does not.

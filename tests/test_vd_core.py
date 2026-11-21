@@ -65,6 +65,10 @@ class FakeFacts:
         self.first_calls.append((commit, path))
         return FirstChange("f" * 40)
 
+    def first_span_change(self, commit, path, symbol, recorded_span):
+        self.first_calls.append((commit, path, symbol))
+        return FirstChange("e" * 40)
+
     def run_test(self, node):
         return self.tests[node]
 

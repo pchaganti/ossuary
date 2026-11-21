@@ -291,6 +291,7 @@ class Facts(Protocol):
     def object_exists(self, sha: str) -> bool: ...
     def read_blob(self, sha: str) -> bytes: ...
     def first_change(self, commit: str, path: str) -> FirstChange: ...
+    def first_span_change(self, commit: str, path: str, symbol: str, recorded_span: str) -> FirstChange: ...
     def run_test(self, node: str): ...                         # -> (Verdict, Reason | None, TestRun | None)
 
 
@@ -417,8 +418,8 @@ def evaluate_claim(claim, anchors, facts: Facts, *, head: str, rerun_tests: bool
     else:
         findings = tuple(_evaluate_anchor(a, facts, locator, rerun_tests) for a in anchors)
     findings = apply_precedence(findings, anchors)
-    findings = tuple(replace(f, first_change=facts.first_change(claim.commit_sha, f.path))
-                     if f.verdict is Verdict.DRIFT else f for f in findings)
+    findings = tuple(replace(f, first_change=_first_change_for(f, claim, facts)) if f.verdict is Verdict.DRIFT else f
+                     for f in findings)
     findings = tuple(sorted(findings, key=_finding_key))
     outcome = rank_outcome(findings)
     used_runs = tuple(sorted((r for r in (runs or {}).values() if any(f.run_ref == r.output_digest for f in findings)),
@@ -427,6 +428,14 @@ def evaluate_claim(claim, anchors, facts: Facts, *, head: str, rerun_tests: bool
                          rerun_tests=bool(rerun_tests), findings=findings, decisive=decisive_ids(findings, outcome),
                          runs=used_runs)
     return ValidationResult(outcome, detail)
+
+
+def _first_change_for(f: AnchorFinding, claim, facts: Facts) -> FirstChange:
+    """A blob's first change is the first commit that touched its path. A span's is the first of those
+    commits where the span hash differs from the recorded one: a neighbour edit is never named."""
+    if f.kind == "symbol_span":
+        return facts.first_span_change(claim.commit_sha, f.path, f.symbol, f.recorded)
+    return facts.first_change(claim.commit_sha, f.path)
 
 
 def attach_commit_info(result: ValidationResult, info: dict, recorded_is_ancestor=None) -> ValidationResult:
@@ -828,23 +837,8 @@ class GitSession:
 
     # -- A6
     def prefetch_blobs(self, shas):
-        todo = sorted({s for s in shas if s and s not in self._blobs})
-        if not todo:
-            return
-        code, out, err = self._git("cat-file", "--batch", stdin=("\n".join(todo) + "\n").encode())
-        if code != 0:
-            raise GitError(f"cat-file --batch failed ({code}): {err}")
-        pos = 0
-        for sha in todo:
-            nl = out.index(b"\n", pos)
-            header = out[pos:nl].decode()
-            pos = nl + 1
-            if header.endswith(" missing"):
-                self._blobs[sha] = None
-                continue
-            size = int(header.split(" ")[2])
-            self._blobs[sha] = out[pos:pos + size]
-            pos += size + 1
+        todo = sorted({x for x in shas if x and x not in self._blobs})
+        self._blobs.update(self._batch_read(todo))
 
     def read_blob(self, sha) -> bytes:
         if sha not in self._blobs:
@@ -855,28 +849,80 @@ class GitSession:
         return got
 
     # -- A7
-    def first_change(self, commit, path) -> FirstChange:
+    def _candidates(self, commit, path):
+        """(commits touching path in <commit>..<head>, oldest first, or None; unavailable Reason or None)."""
         key = (commit, path)
         if key in self._first:
             return self._first[key]
         if not self.commit_exists(commit):
-            fc = FirstChange(None, unavailable=Reason.RECORDED_COMMIT_MISSING)
+            got = (None, Reason.RECORDED_COMMIT_MISSING)
         else:
             try:
                 code, out, err = self._git("rev-list", "--reverse", f"{commit}..{self.head()}", "--", path,
                                            timeout=self.revlist_timeout)
             except GitTimeout:
-                fc = FirstChange(None, unavailable=Reason.TIMEOUT)
+                got = (None, Reason.TIMEOUT)
             else:
                 lines = out.decode().split()   # the whole output: --reverse applies after traversal
                 if code != 0:
-                    fc = FirstChange(None, unavailable=Reason.GIT_ERROR)
+                    got = (None, Reason.GIT_ERROR)
                 elif not lines:
-                    fc = FirstChange(None, unavailable=Reason.NO_COMMIT_IN_RANGE)
+                    got = (None, Reason.NO_COMMIT_IN_RANGE)
                 else:
-                    fc = FirstChange(lines[0])
+                    got = (tuple(lines), None)
+        self._first[key] = got
+        return got
+
+    def first_change(self, commit, path) -> FirstChange:
+        commits, unavailable = self._candidates(commit, path)
+        return FirstChange(commits[0]) if commits else FirstChange(None, unavailable=unavailable)
+
+    # -- A12
+    def first_span_change(self, commit, path, symbol, recorded_span) -> FirstChange:
+        """Walk the A7 candidates oldest first and name the first commit whose span hash differs from the
+        recorded one (a span that cannot be located there counts as differing). One candidate needs no read:
+        the path did not change again, so that commit holds the HEAD content, whose span already differs.
+        Otherwise one cat-file --batch reads every candidate's blob."""
+        key = ("span", commit, path, symbol, recorded_span)
+        if key in self._first:
+            return self._first[key]
+        commits, unavailable = self._candidates(commit, path)
+        if not commits:
+            fc = FirstChange(None, unavailable=unavailable)
+        elif len(commits) == 1:
+            fc = FirstChange(commits[0])
+        else:
+            blobs = self._batch_read([f"{c}:{path}" for c in commits])
+            fc = FirstChange(None, unavailable=Reason.NO_COMMIT_IN_RANGE)
+            for c in commits:
+                src = blobs.get(f"{c}:{path}")
+                hit = _LOCATOR.locate(path, src, symbol) if src is not None else None
+                if not isinstance(hit, Located) or hit.sha != recorded_span:
+                    fc = FirstChange(c)
+                    break
         self._first[key] = fc
         return fc
+
+    def _batch_read(self, names) -> dict:
+        """One cat-file --batch for object names ('<sha>' or '<commit>:<path>'). Missing names map to None."""
+        names = list(dict.fromkeys(names))
+        if not names:
+            return {}
+        code, out, err = self._git("cat-file", "--batch", stdin=("\n".join(names) + "\n").encode())
+        if code != 0:
+            raise GitError(f"cat-file --batch failed ({code}): {err}")
+        got, pos = {}, 0
+        for name in names:
+            nl = out.index(b"\n", pos)
+            header = out[pos:nl].decode("utf-8", "replace")
+            pos = nl + 1
+            if header.endswith(" missing") or header.endswith(" ambiguous"):
+                got[name] = None
+                continue
+            size = int(header.split(" ")[2])
+            got[name] = out[pos:pos + size]
+            pos += size + 1
+        return got
 
     # -- A8
     def commit_info(self, commits) -> dict:
