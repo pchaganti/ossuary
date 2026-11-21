@@ -10,6 +10,9 @@ import { BANNER, NEVER_CHECKED, UNRESOLVABLE } from './copy'
 const NEUTRAL = ['MATCH', 'RESOLVED', 'PASSED']
 const MISSING = ['FILE_ABSENT', 'RECORDED_OBJECT_MISSING', 'SYMBOL_NOT_FOUND', 'TEST_NOT_FOUND']
 const SCHEMA_ONLY = ['config_key', 'external']
+// The five anchor kinds, in the order of docs/ui-spec.md section 4. Each is listed with one mark.
+const KINDS = ['path_blob', 'symbol_span', 'test_node', 'config_key', 'external'] as const
+const RANK = ['✗', '–', '✓', '·', '']
 
 // One mark per anchor (docs/ui-spec.md section 4). The words are what a screen reader gets.
 function mark(a: AnchorRow, f: Finding | undefined, decisive: Set<string | null>): [string, string] {
@@ -18,6 +21,17 @@ function mark(a: AnchorRow, f: Finding | undefined, decisive: Set<string | null>
   if (NEUTRAL.includes(f.verdict)) return ['✓', 'resolves and matches']
   if (f.verdict === 'CONTEXT') return ['–', 'moved, context only']
   return decisive.has(a.anchor_id) ? ['✗', 'moved or failing, deciding the state'] : ['–', 'moved, context only']
+}
+
+// One mark for a kind. A claim can hold several anchors of one kind, and the worst mark speaks. A kind the claim
+// does not record has no mark and says so; the two schema-only kinds read `·` whether recorded or not.
+function kindMark(kind: string, anchors: AnchorRow[], findings: Finding[], decisive: Set<string | null>): [string, string] {
+  if (SCHEMA_ONLY.includes(kind)) return ['·', 'schema-only in v1']
+  const own = anchors.filter((a) => a.kind === kind)
+  if (!own.length) return ['', 'not recorded']
+  return own
+    .map((a) => mark(a, findings.find((f) => f.anchor_id === a.anchor_id), decisive))
+    .sort((x, y) => RANK.indexOf(x[0]) - RANK.indexOf(y[0]))[0]
 }
 
 // What a check changed, in one phrase. A record-time check reads "anchors resolved", never "test passed":
@@ -173,11 +187,11 @@ export function Inspector({
           <section aria-label="Anchors">
             <div className="oss-label">Anchors</div>
             <div className="oss-anchors">
-              {data.anchors.map((a) => {
-                const [glyph, words] = mark(a, findings.find((f) => f.anchor_id === a.anchor_id), decisive)
+              {KINDS.map((kind) => {
+                const [glyph, words] = kindMark(kind, data.anchors, findings, decisive)
                 return (
-                  <span className="oss-mono" key={a.anchor_id}>
-                    {a.kind} <span aria-label={words} title={words}>{glyph}</span>
+                  <span className={`oss-mono${words === 'not recorded' ? ' oss-absent' : ''}`} key={kind}>
+                    {kind} <span aria-label={words} title={words}>{glyph}</span>
                   </span>
                 )
               })}
@@ -185,10 +199,12 @@ export function Inspector({
           </section>
 
           <div className="oss-actions">
-            <Btn primary onClick={() => void startRecheck()} disabled={running !== null}>
-              {running ? 'Checking…' : 'Re-check'}
-            </Btn>
-            {running?.job ? <span className="oss-mono" title="job id">{running.job}</span> : null}
+            <span className="oss-inline">
+              <Btn primary onClick={() => void startRecheck()} disabled={running !== null}>
+                {running ? 'Checking…' : 'Re-check'}
+              </Btn>
+              {running?.job ? <span className="oss-mono" title="job id">{running.job}</span> : null}
+            </span>
             <Btn onClick={() => void copy()}>{copied ? 'Copied' : 'Copy evidence'}</Btn>
             {/* No Ossuary route returns a repository URL, so there is nothing to open. Reported, not built. */}
             <Btn disabled title="No Ossuary route returns a repository URL.">Open at commit</Btn>

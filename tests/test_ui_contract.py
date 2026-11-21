@@ -134,3 +134,35 @@ def test_pending_filter_is_read_once_and_the_badge_only_on_a_true_flag():
     d = (SRC / "Docket.tsx").read_text()
     assert d.count("pendingFilter(") == 1
     assert "s?.yolo === true" in d and ".catch(() => setYolo(false))" in d
+
+
+def test_inspector_lists_all_five_anchor_kinds_with_one_mark_each():
+    i = (SRC / "Inspector.tsx").read_text()
+    assert "const KINDS = ['path_blob', 'symbol_span', 'test_node', 'config_key', 'external'] as const" in i
+    assert "KINDS.map(" in i
+    for glyph in ("✓", "✗", "–", "·"):
+        assert f"'{glyph}'" in i, glyph
+    assert "schema-only in v1" in i and "not recorded" in i
+
+
+def test_recheck_job_id_sits_in_the_same_inline_box_as_the_button():
+    i = (SRC / "Inspector.tsx").read_text()
+    box = i.split('<span className="oss-inline">', 1)[1].split("</span>\n", 1)[0]
+    assert "Checking…" in box and "running?.job" in box
+    assert "disabled={running !== null}" in box
+
+
+def test_graveyard_reads_the_failing_test_from_the_claim_route_and_keeps_a_fallback():
+    g = (SRC / "Graveyard.tsx").read_text()
+    assert "getClaim(apiRef.current, r.claim_id)" in g and "failingTest(d)" in g
+    assert ".catch(() => [r.claim_id, null] as const)" in g
+    assert "'test failed'" in g and "failed ${node}" in g
+    assert "findings.find((f) => f.verdict === 'REFUTED' && f.test_node)" in (SRC / "api.ts").read_text()
+
+
+def test_checks_page_selects_the_chip_by_class_and_carries_the_first_pass_marks():
+    page = (ROOT / "docs" / "ui-acceptance-checks.md").read_text()
+    assert "document.querySelector('[data-ossuary] .oss-chip')" in page
+    assert "[data-state]');" not in page
+    for check in [f"A{n}" for n in range(1, 8)] + [f"B{n}" for n in range(1, 5)]:
+        assert re.search(rf"\| {check} \| (PASS|FAIL|BLOCKED) \|", page), check

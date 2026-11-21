@@ -103,6 +103,14 @@ export const listClaims = (api: AppApi, o: { scope?: string } = {}) =>
 export const countReview = async (api: AppApi): Promise<number> =>
   (await api.get<ClaimsResponse>(`${API}/claims?${qs({ state: NEEDS_REVIEW.join(','), limit: 1 })}`)).total
 
+// The cited test a REFUTED claim failed on: the REFUTED finding of the check the docket points at, else of the
+// newest check. `GET /graveyard` carries no test node, so the Graveyard reads it here.
+export function failingTest(d: ClaimDetail): string | null {
+  const checks = [...d.checks].sort((a, b) => b.check_id.localeCompare(a.check_id))
+  const speaking = checks.find((c) => c.check_id === d.check_id) ?? checks[0]
+  return speaking?.detail?.findings.find((f) => f.verdict === 'REFUTED' && f.test_node)?.test_node ?? null
+}
+
 export const getClaim = (api: AppApi, id: string) => api.get<ClaimDetail>(`${API}/claims/${encodeURIComponent(id)}`)
 export const recheck = (api: AppApi, id: string) =>
   api.post<{ job_id?: string; state?: string }>(`${API}/recheck`, { claim_id: id })

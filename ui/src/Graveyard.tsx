@@ -2,18 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as sdk from '@kirocrew/app-sdk'
 import { useAppApi, useAppInfo, useNavBadge } from '@kirocrew/app-sdk'
 import { Btn, EmptyState, PageHeader, Skeleton } from '@kirocrew/app-sdk/ui'
-import { countReview, getGraveyard, reason, startSweep, type GraveRow } from './api'
+import { countReview, failingTest, getClaim, getGraveyard, reason, startSweep, type GraveRow } from './api'
 import { Chip } from './Chip'
 import { Banner, Styles, useRootClass } from './Surface'
 import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD } from './copy'
 import { month, short } from './format'
 
 // The line under a dead belief: what replaced it, or what settled it, and the commit.
-function settled(r: GraveRow): string {
+// At most this many REFUTED rows are read for their failing test; the rest keep the fallback line.
+const NODE_READS = 25
+
+function settled(r: GraveRow, node?: string): string {
   const c = short(r.settled_commit)
   if (r.state === 'SUPERSEDED' && r.replaced_by) return `→ ${r.replaced_by.predicate} ${r.replaced_by.object}${c ? ` · ${c}` : ''}`
   if (r.state === 'GONE') return `anchor missing${c ? ` at ${c}` : ''}`
-  if (r.state === 'REFUTED') return `test failed${c ? ` · ${c}` : ''}`
+  if (r.state === 'REFUTED') return `${node ? `failed ${node}` : 'test failed'}${c ? ` · ${c}` : ''}`
   if (r.state === 'STALE') return `drifted${c ? ` at ${c}` : ''}`
   if (r.state === 'UNVERIFIABLE') return `cannot be resolved${c ? ` at ${c}` : ''}`
   return c
@@ -49,12 +52,24 @@ export default function Graveyard() {
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [sweep, setSweep] = useState<string | null>(null)
+  const [nodes, setNodes] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     try {
       const [grave, n] = await Promise.all([getGraveyard(apiRef.current), countReview(apiRef.current)])
       setRows(grave.claims)
       setFailed(false)
+      // The failing test of each REFUTED row comes from GET /claims/{id}. A read that fails or finds no node
+      // leaves that row on the fallback line "test failed", and never sets the page's error banner.
+      const refuted = grave.claims.filter((r) => r.state === 'REFUTED').slice(0, NODE_READS)
+      const found = await Promise.all(
+        refuted.map((r) =>
+          getClaim(apiRef.current, r.claim_id)
+            .then((d) => [r.claim_id, failingTest(d)] as const)
+            .catch(() => [r.claim_id, null] as const),
+        ),
+      )
+      setNodes(Object.fromEntries(found.filter((f): f is [string, string] => f[1] !== null)))
       // useNavBadge takes a number; the largest the badge can show is 99 (see the hand-back on "99+").
       badgeRef.current(Math.min(n, 99))
     } catch {
@@ -135,7 +150,7 @@ export default function Graveyard() {
                       <Chip state={r.state} />
                       <div className="oss-text">
                         <div>{r.recorded_text}</div>
-                        <div className="oss-meta">{settled(r)}</div>
+                        <div className="oss-meta">{settled(r, nodes[r.claim_id])}</div>
                       </div>
                     </li>
                   )

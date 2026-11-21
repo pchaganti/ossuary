@@ -151,12 +151,28 @@ Turn on Rendering, Emulate CSS media feature `prefers-reduced-motion: reduce`, t
 
 ```js
 (() => {
-  const chip = document.querySelector('[data-ossuary] [data-state]');
+  const chip = document.querySelector('[data-ossuary] .oss-chip');
   console.log({ media: matchMedia('(prefers-reduced-motion: reduce)').matches, transition: getComputedStyle(chip).transitionDuration });
 })()
 ```
 
 PASS: `media: true` and `transition: 0s`. If the shell does not propagate the media query, that is ui-spec §9 question 8 answered as "no", and it is written down rather than worked around.
+
+**Results, first pass, 2026-11-21.** Run from the repo root against `ui/src` at the commit that holds this line. B1 to B4 need a mounted panel, which needs `app.json` from prompt 5 and a browser, and none exists in the session that wrote this.
+
+| Check | Mark | Output |
+| --- | --- | --- |
+| A1 | PASS | `29 distinct colours, 0 outside the table` |
+| A2 | PASS | `none` |
+| A3 | PASS | `violations: none` |
+| A4 | PASS | all eight values `True` |
+| A5 | BLOCKED | `FileNotFoundError: [Errno 2] No such file or directory: 'app.json'`; the graph half printed `no graph library` |
+| A6 | PASS | `no spinner` |
+| A7 | PASS | no `overflow-x: auto` and no 380px declaration; `height: 44px` and `min-height: 32px` found in `ui/src/ossuary.css` |
+| B1 | BLOCKED | no mounted panel |
+| B2 | BLOCKED | no mounted panel |
+| B3 | BLOCKED | no mounted panel |
+| B4 | BLOCKED | no mounted panel; the selector is now `.oss-chip`, because the build carries `data-ossuary` and no other data attribute |
 
 ## C. State matrix, one recipe each
 
