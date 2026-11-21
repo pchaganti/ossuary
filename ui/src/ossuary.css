@@ -1,0 +1,351 @@
+/* Tokens from docs/ui-spec.md section 2, defined once. The shell owns the window, the fonts and the theme:
+   where Crew already defines a value (--bg, --card, --bg-elevated, --border, --text, --muted, --ok, --danger,
+   --accent) its value wins and the hex here is only the fallback. The light set follows the shell's mode,
+   which useTheme() reports as the oss-light class. */
+.oss-root {
+  --oss-bg: var(--bg, #14161A);
+  --oss-surface: var(--card, #1B1E24);
+  --oss-raised: var(--bg-elevated, #22262E);
+  --oss-border: var(--border, #2A2F38);
+  --oss-text: var(--text, #E6E8EB);
+  --oss-muted: var(--muted, #9AA1AC);
+  --oss-dim: #6E7681;
+  --oss-valid: var(--ok, #3FB950);
+  --oss-unverifiable: #D29922;
+  --oss-stale: #DB6D28;
+  --oss-refuted: var(--danger, #F85149);
+  --oss-contradicted: #BC8CFF;
+  --oss-superseded: #8B949E;
+  --oss-gone: #484F58;
+  --oss-quarantined: #30363D;
+  --oss-accent: var(--accent, var(--oss-valid));
+  --oss-hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M0 6L6 0' stroke='%2330363D' stroke-width='1'/%3E%3C/svg%3E");
+  --oss-t-chip: 120ms;
+  --oss-t-band: 180ms;
+  --oss-mono: "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+.oss-root.oss-light {
+  --oss-bg: var(--bg, #FFFFFF);
+  --oss-surface: var(--card, #F6F8FA);
+  --oss-raised: var(--bg-elevated, #EAEEF2);
+  --oss-border: var(--border, #D0D7DE);
+  --oss-text: var(--text, #1F2328);
+  --oss-muted: var(--muted, #59636E);
+  --oss-dim: #818B98;
+  --oss-valid: var(--ok, #1A7F37);
+  --oss-unverifiable: #9A6700;
+  --oss-stale: #BC4C00;
+  --oss-refuted: var(--danger, #CF222E);
+  --oss-contradicted: #8250DF;
+  --oss-superseded: #6E7781;
+  --oss-gone: #8C959F;
+  --oss-quarantined: #D0D7DE;
+  --oss-hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M0 6L6 0' stroke='%23D0D7DE' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* Reduced motion sets both durations to 0ms. */
+@media (prefers-reduced-motion: reduce) {
+  .oss-root {
+    --oss-t-chip: 0ms;
+    --oss-t-band: 0ms;
+  }
+}
+
+.oss-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  background: var(--oss-bg);
+  color: var(--oss-text);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.oss-root *,
+.oss-root *::before,
+.oss-root *::after {
+  box-sizing: border-box;
+}
+.oss-root button:focus-visible,
+.oss-root [tabindex]:focus-visible,
+.oss-row:focus {
+  outline: 2px solid color-mix(in srgb, var(--oss-valid) 60%, transparent);
+  outline-offset: 0;
+}
+.oss-mono {
+  font-family: var(--oss-mono);
+  font-size: 12px;
+  line-height: 16px;
+}
+.oss-meta {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--oss-muted);
+}
+.oss-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.oss-pad {
+  padding: 8px 12px;
+}
+.oss-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.oss-bar .oss-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.oss-root button {
+  min-height: 32px;
+}
+.oss-textbtn {
+  min-height: 32px;
+}
+
+/* State chip: the word first, the tint second. 18% background, 45% border, label in text. */
+.oss-chip {
+  --c: var(--oss-superseded);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  color: var(--oss-text);
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background-color var(--oss-t-chip) ease-out, border-color var(--oss-t-chip) ease-out;
+}
+.oss-chip.s-valid { --c: var(--oss-valid); }
+.oss-chip.s-unverifiable { --c: var(--oss-unverifiable); }
+.oss-chip.s-stale { --c: var(--oss-stale); }
+.oss-chip.s-refuted { --c: var(--oss-refuted); }
+.oss-chip.s-contradicted { --c: var(--oss-contradicted); }
+.oss-chip.s-superseded { --c: var(--oss-superseded); }
+.oss-chip.s-gone { --c: var(--oss-gone); }
+.oss-chip.s-quarantined {
+  --c: var(--oss-quarantined);
+  background-color: transparent;
+  background-image: var(--oss-hatch);
+}
+
+/* The Docket list. Rows are 44px: a sentence line and a meta line. */
+.oss-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+.oss-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid var(--oss-border);
+  background: var(--oss-surface);
+  cursor: pointer;
+  list-style: none;
+}
+.oss-row[aria-selected="true"] {
+  background: var(--oss-raised);
+  border-left-color: var(--oss-accent);
+}
+.oss-row .oss-text {
+  min-width: 0;
+}
+.oss-row .oss-sentence {
+  font-size: 14px;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oss-row .oss-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.oss-skel {
+  height: 44px;
+  margin: 0 0 1px;
+}
+.oss-banner {
+  margin: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--oss-border);
+  border-left: 2px solid var(--oss-unverifiable);
+  border-radius: 6px;
+  background: var(--oss-surface);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oss-banner .oss-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.oss-filterline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+
+/* The Evidence Inspector. Drawn for 380px: every block wraps, nothing scrolls sideways. */
+.oss-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 12px 16px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.oss-inspector section {
+  min-width: 0;
+}
+.oss-ihead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oss-ihead .oss-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.oss-claim {
+  font-size: 14px;
+  line-height: 20px;
+}
+.oss-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  transition: grid-template-columns var(--oss-t-band) ease-out;
+}
+.oss-band.one {
+  grid-template-columns: minmax(0, 1fr) 0 0;
+}
+.oss-band.one .oss-drift,
+.oss-band.one .oss-cur {
+  visibility: hidden;
+  padding: 0;
+  border-width: 0;
+}
+.oss-hashcard {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--oss-border);
+  border-radius: 6px;
+  background: var(--oss-surface);
+}
+.oss-drift {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  background: var(--oss-refuted);
+  color: var(--oss-bg);
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.oss-label {
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--oss-muted);
+}
+.oss-kv {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 4px;
+  align-items: baseline;
+}
+.oss-check {
+  display: grid;
+  grid-template-columns: 56px 96px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  min-height: 32px;
+  border-bottom: 1px solid var(--oss-border);
+}
+.oss-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.oss-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The Graveyard. */
+.oss-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.oss-month {
+  padding: 12px 12px 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--oss-muted);
+}
+.oss-grave {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-left: 2px solid transparent;
+  border-bottom: 1px solid var(--oss-border);
+  background: var(--oss-surface);
+  cursor: pointer;
+  list-style: none;
+}
+.oss-grave[aria-selected="true"] {
+  background: var(--oss-raised);
+  border-left-color: var(--oss-accent);
+}
+.oss-grave .oss-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.oss-ul {
+  margin: 0;
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oss-chip,
+  .oss-band {
+    transition-duration: 0ms;
+  }
+}

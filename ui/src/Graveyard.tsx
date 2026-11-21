@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import * as sdk from '@kirocrew/app-sdk'
+import { useAppApi, useAppInfo, useNavBadge } from '@kirocrew/app-sdk'
+import { Btn, EmptyState, PageHeader, Skeleton } from '@kirocrew/app-sdk/ui'
+import { countReview, getGraveyard, reason, startSweep, type GraveRow } from './api'
+import { Chip } from './Chip'
+import { Banner, Styles, useRootClass } from './Surface'
+import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD } from './copy'
+import { month, short } from './format'
+
+// The line under a dead belief: what replaced it, or what settled it, and the commit.
+function settled(r: GraveRow): string {
+  const c = short(r.settled_commit)
+  if (r.state === 'SUPERSEDED' && r.replaced_by) return `→ ${r.replaced_by.predicate} ${r.replaced_by.object}${c ? ` · ${c}` : ''}`
+  if (r.state === 'GONE') return `anchor missing${c ? ` at ${c}` : ''}`
+  if (r.state === 'REFUTED') return `test failed${c ? ` · ${c}` : ''}`
+  if (r.state === 'STALE') return `drifted${c ? ` at ${c}` : ''}`
+  if (r.state === 'UNVERIFIABLE') return `cannot be resolved${c ? ` at ${c}` : ''}`
+  return c
+}
+
+// Custom because the SDK has no launcher button: it draws only when the host provides `useChatLauncher`. The hook is
+// called inside this component, which exists only when the launcher does, so hook order never changes.
+function AuditButton({ row }: { row: GraveRow | null }) {
+  const { openChat } = (sdk.useChatLauncher as NonNullable<typeof sdk.useChatLauncher>)()
+  return (
+    <Btn
+      disabled={!row}
+      onClick={() => row && openChat({ message: AUDIT_PROMPT(row.recorded_text), autoSend: false, agent: AUDITOR_AGENT })}
+    >
+      Audit a claim
+    </Btn>
+  )
+}
+
+export default function Graveyard() {
+  const api = useAppApi()
+  const info = useAppInfo()
+  const setBadge = useNavBadge()
+  const apiRef = useRef(api)
+  apiRef.current = api
+  const badgeRef = useRef(setBadge)
+  badgeRef.current = setBadge
+  const rootClass = useRootClass()
+  const active = info.active !== false
+
+  const [rows, setRows] = useState<GraveRow[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [selected, setSelected] = useState<string | null>(null)
+  const [sweep, setSweep] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const [grave, n] = await Promise.all([getGraveyard(apiRef.current), countReview(apiRef.current)])
+      setRows(grave.claims)
+      setFailed(false)
+      // useNavBadge takes a number; the largest the badge can show is 99 (see the hand-back on "99+").
+      badgeRef.current(Math.min(n, 99))
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoaded(true)
+    }
+  }, [])
+
+  // Read on mount and when the surface turns visible. No timer: there is no job event to wait for.
+  useEffect(() => {
+    if (active) void load()
+  }, [active, load])
+
+  const runSweep = async () => {
+    try {
+      const got = await startSweep(apiRef.current)
+      setSweep(`Sweep started, job ${got.job_id}.`)
+    } catch (e) {
+      const r = reason(e)
+      setSweep(r.status === 409 ? r.text : `Sweep failed: ${r.text}`)
+    }
+    void load() // the count can change after a run starts, and no job event says when
+  }
+
+  const groups = useMemo(() => {
+    const out: { month: string; rows: GraveRow[] }[] = []
+    for (const r of rows) {
+      const m = month(r.settled_at)
+      const last = out[out.length - 1]
+      if (last && last.month === m) last.rows.push(r)
+      else out.push({ month: m, rows: [r] })
+    }
+    return out
+  }, [rows])
+
+  const current = rows.find((r) => r.claim_id === selected) ?? rows[0] ?? null
+  const launcher = typeof sdk.useChatLauncher === 'function'
+
+  return (
+    <div className={rootClass} data-ossuary="graveyard">
+      <Styles />
+      <PageHeader title="Graveyard" actions={rows.length ? <span className="oss-meta">{rows.length} dead</span> : undefined} />
+      <div className="oss-bar">
+        <Btn onClick={() => void runSweep()}>Run sweep now</Btn>
+        {launcher ? <AuditButton row={current} /> : null}
+        {sweep ? <span className="oss-meta oss-grow" role="status">{sweep}</span> : null}
+      </div>
+      {failed ? <Banner onRetry={() => void load()}>{BANNER}</Banner> : null}
+      {!loaded && !rows.length ? (
+        <div aria-label="Loading">
+          <Skeleton className="oss-skel" />
+          <Skeleton className="oss-skel" />
+          <Skeleton className="oss-skel" />
+        </div>
+      ) : loaded && !failed && !rows.length ? (
+        <EmptyState icon={null} title={EMPTY_GRAVEYARD} />
+      ) : (
+        <div className="oss-page">
+          {groups.map((g) => (
+            <section key={g.month} aria-label={g.month}>
+              <div className="oss-month">{g.month}</div>
+              <ul className="oss-ul" role="listbox" aria-label={g.month}>
+                {g.rows.map((r) => {
+                  const on = current?.claim_id === r.claim_id
+                  return (
+                    <li
+                      key={r.claim_id}
+                      className="oss-grave"
+                      role="option"
+                      aria-selected={on}
+                      tabIndex={0}
+                      onClick={() => setSelected(r.claim_id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), setSelected(r.claim_id))
+                      }}
+                    >
+                      <Chip state={r.state} />
+                      <div className="oss-text">
+                        <div>{r.recorded_text}</div>
+                        <div className="oss-meta">{settled(r)}</div>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
