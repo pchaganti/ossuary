@@ -76,7 +76,12 @@ def _data_dir(ctx):
 
 
 def _read_conn(deps: _Deps, ctx):
-    """One read-only connection (`mode=ro`) per process, opened on first use and kept. None if no store yet."""
+    """One read-only connection (`mode=ro`) per process, opened on first use and kept. None if no store yet.
+
+    The cached handle is shared between the event loop and `asyncio.to_thread` handlers, which is only
+    safe when the linked SQLite is compiled serialized; anything else fails closed. When the store path
+    moves, the previous handle is closed so it cannot serve reads from the old store.
+    """
     data_dir = _data_dir(ctx)
     if data_dir is None:
         return None
@@ -86,11 +91,18 @@ def _read_conn(deps: _Deps, ctx):
             return deps.ro
         if not path.exists():
             return None
+        if sqlite3.threadsafety != 3:
+            raise RuntimeError(
+                f"ossuary: sqlite3.threadsafety is {sqlite3.threadsafety}, not 3 (serialized); "
+                "the shared read connection cannot cross threads safely")
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA busy_timeout=5000")
+        old = deps.ro
         deps.ro, deps.ro_path = conn, path
-        return conn
+    if old is not None:
+        old.close()
+    return conn
 
 
 def _repo(ctx):
@@ -182,6 +194,13 @@ def _split(values) -> list:
     return out
 
 
+# The two read-model listings. They are the only whole-table readers outside `rebuild_dockets` and
+# `verify_integrity` (trace-store R14.3, exception dated November 22): a listing is a full read by nature,
+# neither runs on a recall or validation hot path, and `/claims` is page-capped at `MAX_CLAIMS`.
+_CLAIMS_SCAN = "SELECT claim_id FROM claims ORDER BY claim_id DESC"
+_DOCKETS_SCAN = "SELECT claim_id, state FROM dockets ORDER BY claim_id DESC"
+
+
 def make_claims(deps):
     async def claims(request, ctx):
         try:
@@ -200,7 +219,7 @@ def make_claims(deps):
             if conn is None:
                 return deps.respond({"claims": [], "total": 0}, 200)
             out = []
-            for row in conn.execute("SELECT claim_id FROM claims ORDER BY claim_id DESC"):
+            for row in conn.execute(_CLAIMS_SCAN):
                 claim = trace_store.get_claim(conn, row["claim_id"])
                 docket = trace_store.get_docket(conn, claim.claim_id)
                 if states and (docket is None or docket.state not in states):
@@ -280,7 +299,7 @@ def make_graveyard(deps):
             if conn is None:
                 return deps.respond({"claims": []}, 200)
             out = []
-            for row in conn.execute("SELECT claim_id, state FROM dockets ORDER BY claim_id DESC"):
+            for row in conn.execute(_DOCKETS_SCAN):
                 if row["state"] in GRAVEYARD_EXCLUDED:
                     continue
                 claim = trace_store.get_claim(conn, row["claim_id"])
@@ -473,6 +492,8 @@ def _post_lesson(url: str, body: dict) -> tuple:
         except ValueError:
             payload = {}
         return exc.code, payload
+    except urllib.error.URLError as exc:
+        return 0, {"error": f"{type(exc).__name__}: {exc}"}
 
 
 async def flush_lessons(ctx) -> dict:

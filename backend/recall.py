@@ -59,7 +59,8 @@ def terms(query) -> list:
 def check_scope(repo_root, scope_paths) -> tuple:
     if scope_paths is None:
         return ()
-    if isinstance(scope_paths, str) or len(scope_paths) > MAX_SCOPE_PATHS:
+    if isinstance(scope_paths, str) or not isinstance(scope_paths, (list, tuple)) \
+            or len(scope_paths) > MAX_SCOPE_PATHS:
         raise InvalidQuery(f"scope_paths must be a list of at most {MAX_SCOPE_PATHS} paths")
     out = []
     for p in scope_paths:

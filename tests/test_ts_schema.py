@@ -152,6 +152,13 @@ def test_lint_accepts_the_real_migrations_and_flags_bad_ones():
         assert ts.lint_migrations((ts.Migration(9, (bad,)),)), bad
 
 
+def test_lint_reads_the_leading_verb_not_a_later_one():
+    body = ("CREATE TRIGGER keep_claims BEFORE UPDATE ON claims "
+            "BEGIN UPDATE claims SET subject = 'x'; END")
+    assert ts.lint_migrations((ts.Migration(9, (body,)),)) == []
+    assert ts._main_verb("DROP TRIGGER IF EXISTS keep_claims") == ("DROP TRIGGER", "IF EXISTS keep_claims")
+
+
 def test_no_protected_write_statement_in_the_module_source():
     tree = ast.parse(Path(ts.__file__).read_text())
     verbs = re.compile(r"^\s*(UPDATE|DELETE FROM|INSERT OR REPLACE INTO|REPLACE INTO)\s+(claims|anchors|evidence|checks|ledger_seals)\b", re.I)

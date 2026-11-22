@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -278,6 +279,21 @@ def test_9_a_route_written_lesson_for_a_dead_claim_without_a_line(env, server):
     assert call(make_ctx(data, origin=server.origin), "POST", "/lesson", Request({"claim_id": live})).body["written"] is False
 
 
+def test_9_a_dead_gateway_is_a_refusal_not_an_error(env, monkeypatch):
+    import urllib.error
+    repo, data = env
+    cid = refuted(data, repo)
+
+    def down(*a, **k):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr("urllib.request.urlopen", down)
+    r = call(make_ctx(data, origin="http://127.0.0.1:9", token="tok-1"), "POST", "/lesson", Request({}))
+    assert r.status == 200
+    assert r.body == {"written": False, "sent": 0, "refused": "URLError: <urlopen error connection refused>"}
+    assert [l["kind"] for l in lesson_lines(data)] == ["lesson"]
+
+
 def test_9_a_lesson_write_that_raises_is_logged_and_fails_nothing(env, server, monkeypatch, caplog):
     repo, data = env
     cid = record(data, repo, "Payments.suite", "green", [A("test_node", test_node="tests/test_pay.py::test_pay")])
@@ -450,3 +466,35 @@ def test_the_hook_modules_import_under_the_gateway_interpreter(tmp_path):
     out = subprocess.run([str(GATEWAY_PY), "-I", "-c", code, str(ROOT)], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     assert out.stdout.split() == ["3.12.16", "11"]
+
+
+# ---- B1: the shared read connection --------------------------------------------
+
+def _empty_store(data_dir):
+    store = ts.store_path(data_dir)
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.touch()
+    return data_dir
+
+
+def test_read_conn_reuses_the_handle_for_one_store_and_closes_it_when_the_store_moves(tmp_path):
+    from types import SimpleNamespace as NS
+    a = _empty_store(tmp_path / "a")
+    b = _empty_store(tmp_path / "b")
+    deps = routes._Deps(respond=None)
+    first = routes._read_conn(deps, NS(data_dir=a))
+    assert routes._read_conn(deps, NS(data_dir=a)) is first
+    second = routes._read_conn(deps, NS(data_dir=b))
+    assert second is not first
+    with pytest.raises(sqlite3.ProgrammingError):
+        first.execute("SELECT 1")
+    assert routes._read_conn(deps, NS(data_dir=b)) is second
+
+
+def test_read_conn_fails_closed_without_serialized_sqlite(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    monkeypatch.setattr(sqlite3, "threadsafety", 1)
+    deps = routes._Deps(respond=None)
+    with pytest.raises(RuntimeError, match="threadsafety"):
+        routes._read_conn(deps, NS(data_dir=_empty_store(tmp_path / "c")))
+    assert deps.ro is None

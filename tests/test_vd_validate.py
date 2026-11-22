@@ -161,6 +161,19 @@ def test_acceptance_5_failing_test_with_rerun_is_refuted(conn, repo):
     assert v.needs_rerun(conn, repo.path, cid) is True
 
 
+def test_needs_rerun_runs_one_rev_list_per_test_file_not_per_anchor(conn, repo):
+    repo.commit({"tests/t.py": "def test_a():\n    pass\ndef test_b():\n    pass\n"})
+    cid = record(conn, repo, [("test_node", "tests/t.py::test_a"), ("test_node", "tests/t.py::test_b")])
+    calls = []
+
+    def runner(argv, **k):
+        calls.append(argv)
+        return v.subprocess_runner(argv, **k)
+
+    assert v.needs_rerun(conn, repo.path, cid, runner=runner) is False
+    assert sum(1 for a in calls if "rev-list" in a) == 1
+
+
 def test_needs_rerun_is_false_when_the_test_file_is_untouched(conn, repo):
     repo.commit({"tests/t.py": "def test_a():\n    pass\n", "a.py": "x"})
     cid = record(conn, repo, [("test_node", "tests/t.py::test_a")])

@@ -83,3 +83,20 @@ def test_no_hot_path_statement_scans_claims_anchors_or_checks(tmp_path):
         lines = [r[3] for r in c.execute("EXPLAIN QUERY PLAN " + sql)]
         bad = [l for l in lines if re.match(r"SCAN (claims|anchors|checks)\b", l)]
         assert not bad, (sql, lines)
+
+
+def test_route_selects_are_indexed_or_registered_whole_table_readers(conn):
+    """R14.3, exception dated November 22: the two read-model listings may scan; every other
+    SELECT literal in routes.py must use an index, and a third scanner fails this test."""
+    import ast
+    from pathlib import Path
+    from backend import routes as r
+    tree = ast.parse(Path(r.__file__).read_text())
+    selects = sorted({n.value for n in ast.walk(tree)
+                      if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                      and re.search(r"(?i)\bselect\b", n.value)})
+    assert len(selects) >= 3, selects
+    for sql in selects:
+        bad = [l for l in plan(conn, sql) if re.match(r"SCAN (claims|anchors|checks|dockets)\b", l)]
+        if bad:
+            assert sql in (r._CLAIMS_SCAN, r._DOCKETS_SCAN), (sql, bad)

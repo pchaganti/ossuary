@@ -994,13 +994,19 @@ class GitSession:
             raise GitError(f"cat-file --batch failed ({code}): {err}")
         got, pos = {}, 0
         for name in names:
-            nl = out.index(b"\n", pos)
-            header = out[pos:nl].decode("utf-8", "replace")
-            pos = nl + 1
+            try:
+                nl = out.index(b"\n", pos)
+                header = out[pos:nl].decode("utf-8", "replace")
+                pos = nl + 1
+            except ValueError as exc:
+                raise GitError(f"cat-file --batch output malformed near {name!r}: {exc}") from exc
             if header.endswith(" missing") or header.endswith(" ambiguous"):
                 got[name] = None
                 continue
-            size = int(header.split(" ")[2])
+            try:
+                size = int(header.split(" ")[2])
+            except (ValueError, IndexError) as exc:
+                raise GitError(f"cat-file --batch output malformed near {name!r}: {exc}") from exc
             got[name] = out[pos:pos + size]
             pos += size + 1
         return got
@@ -1320,9 +1326,14 @@ def needs_rerun(conn, repo, claim_id, *, runner=None, head=None) -> bool:
         raise trace_store.UnknownClaim(f"no claim {claim_id}")
     s = GitSession(repo, runner=runner)
     head = head or s.head()
+    seen = set()
     for a in trace_store.get_anchors(conn, claim_id):
         if a.kind == "test_node" and a.test_node:
-            code, out, _ = s._git("rev-list", "-1", f"{claim.commit_sha}..{head}", "--", a.test_node.partition("::")[0])
+            test_file = a.test_node.partition("::")[0]
+            if test_file in seen:
+                continue
+            seen.add(test_file)
+            code, out, _ = s._git("rev-list", "-1", f"{claim.commit_sha}..{head}", "--", test_file)
             if code != 0 or out.strip():
                 return True
     return False

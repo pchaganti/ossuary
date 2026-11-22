@@ -249,6 +249,11 @@ Acceptance criteria:
 3. The two full-scan operations, `rebuild_dockets` and `verify_integrity`, SHALL be the only code paths that read a whole table. A test asserts no other function's statements produce a `SCAN` of `claims`, `anchors` or `checks`.
 4. WHEN a new named query is added to `trace_store.py` THEN a test SHALL fail until its plan is registered (the test enumerates the module's query constants).
 
+Exception, November 22: the two read-model listings, `GET /claims` and `GET /graveyard`, read whole tables
+through `routes._CLAIMS_SCAN` and `routes._DOCKETS_SCAN`. A listing is a full read by nature, neither runs
+on a recall or validation hot path, and `/claims` is page-capped at `MAX_CLAIMS`. The enumeration test
+fails on any third whole-table reader. Paginating `/graveyard` is the cut if the ledger outgrows the page.
+
 ### R15. Tickets
 
 User story: As the recall layer, I want one row per path recording the commit a recall was issued at, so that a second recall at that path replaces the first.

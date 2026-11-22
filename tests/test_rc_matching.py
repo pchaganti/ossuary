@@ -123,6 +123,9 @@ def test_scope_paths_are_normalised_and_bounded(tmp_path):
         rc.check_scope(root, ["../x"])
     with pytest.raises(rc.InvalidQuery):
         rc.check_scope(root, [f"p{i}" for i in range(21)])
+    for bad in (7, 4.5, {"src/a"}, object()):
+        with pytest.raises(rc.InvalidQuery):
+            rc.check_scope(root, bad)
 
 
 # ---- RP1, RP2 ------------------------------------------------------------------

@@ -512,7 +512,7 @@ def _main_verb(s):
             depth += 1
         elif tok == ")":
             depth = max(0, depth - 1)
-        elif depth == 0:
+        elif depth == 0 and found is None:
             found = (tok, s[m.end():].lstrip())
     return found or (None, None)
 

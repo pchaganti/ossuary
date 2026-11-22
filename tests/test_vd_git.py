@@ -307,3 +307,15 @@ def test_batch_reads_parse_several_blobs(repo):
     assert [s.read_blob(x) for x in shas] == [b"one\n", b"", b"\x00\n\x00"]
     with pytest.raises(v.FactUnavailable):
         s.read_blob("0" * 40)
+
+
+def test_batch_read_maps_truncated_output_to_git_error(repo):
+    s = GitSession(repo.path, runner=lambda *a, **k: (0, b"<truncated", ""))
+    with pytest.raises(v.GitError):
+        s._batch_read(["abc"])
+
+
+def test_batch_read_maps_a_garbage_size_to_git_error(repo):
+    s = GitSession(repo.path, runner=lambda *a, **k: (0, b"abc blob lots\nrest", ""))
+    with pytest.raises(v.GitError):
+        s._batch_read(["abc"])
