@@ -7,7 +7,7 @@
     "name": "Prabhakar Chaganti"
   },
   "keywords": ["stale", "memory", "evidence", "blob hash", "drift", "remembered", "still true", "anchor", "belief"],
-  "homepage": "https://github.com/pchaganti/ossuary/tree/main/power",
+  "homepage": "https://github.com/pchaganti/ossuary/tree/master/power",
   "repository": "https://github.com/pchaganti/ossuary",
   "license": "Apache-2.0"
 }

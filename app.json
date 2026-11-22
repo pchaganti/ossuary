@@ -2,7 +2,7 @@
   "name": "ossuary",
   "version": "1.0.0",
   "displayName": "Ossuary",
-  "description": "Every agent belief anchored to a commit, a blob, and a test — and refused when the chain breaks.",
+  "description": "Every agent belief anchored to a commit, a blob, and a test, and refused when the chain breaks.",
   "license": "Apache-2.0",
   "iconPath": "assets/icon.png",
   "minKiroCrewVersion": "0.13.0",
@@ -26,7 +26,7 @@
   },
   "contributes": {
     "panelTabs": [
-      { "id": "docket", "title": "Docket", "menuLabel": "Open docket", "menuDescription": "Beliefs about this session's files, with their state", "icon": "Shield", "entry": "dist/docket-panel.mjs" }
+      { "id": "docket", "title": "Docket", "menuLabel": "Open docket", "menuDescription": "Beliefs about this repository's files, with their state", "icon": "Shield", "entry": "dist/docket-panel.mjs" }
     ],
     "fileMenuItems": [
       { "id": "claims-for-file", "label": "Ossuary: claims about this file", "icon": "Shield", "endpoint": "/api/apps/ossuary/claims-for", "surfaces": ["file-overflow", "tree-context"], "when": { "kinds": ["file"], "extensions": ["py", "ts", "tsx", "js"] } }
