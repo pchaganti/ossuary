@@ -421,7 +421,8 @@ def evaluate_claim(claim, anchors, facts: Facts, *, head: str, rerun_tests: bool
                      for f in findings)
     findings = tuple(sorted(findings, key=_finding_key))
     outcome = rank_outcome(findings)
-    used_runs = tuple(sorted((r for r in (runs or {}).values() if any(f.run_ref == r.output_digest for f in findings)),
+    used_runs = tuple(sorted((r for r in (runs or {}).values() if any(
+        f.run_ref == r.output_digest and f.test_node == r.node for f in findings)),
                              key=lambda r: r.node))
     detail = CheckDetail(head=head, recorded_commit=claim.commit_sha, shallow=bool(facts.shallow()),
                          rerun_tests=bool(rerun_tests), findings=findings, decisive=decisive_ids(findings, outcome),

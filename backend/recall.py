@@ -662,7 +662,7 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
             claim = trace_store.get_claim(conn, cid)
             if d.state == "SUPERSEDED":
                 kids = [k for k in succ_all.get(cid, []) if (trace_store.get_docket(conn, k) or d).state != "QUARANTINED"]
-                kid_claims = [trace_store.get_claim(conn, k) for k in succ_all.get(cid, [])]
+                kid_claims = [trace_store.get_claim(conn, k) for k in kids]
                 first = min(kid_claims, key=lambda c: c.written_at) if kid_claims else None
                 as_of = first.written_at if first else d.since
                 reason, ev = describe("SUPERSEDED", None, head, successor=(first.claim_id if first else None, as_of))

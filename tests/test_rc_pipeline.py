@@ -406,3 +406,15 @@ def test_r17_2_a_cold_recall_of_the_fixture_screen_stays_within_26_git_processes
     print(f"cold recall: {len(work)} git processes, {cold_ms:.0f} ms; warm recall: {warm_ms:.0f} ms (50 claims, one run)")
     assert len(work) <= 26
     assert j["completeness"]["returned"]["current"] + j["completeness"]["returned"]["history"] == 50
+
+
+def test_a_quarantined_successor_leaves_no_trace_in_the_superseded_entry(world):
+    conn, repo = world
+    repo.commit({"src/payments/service.py": SVC})
+    old = rec(conn, repo, "Payments.router", "Legacy", [blob("src/payments/service.py")])
+    ghost = rec(conn, repo, "Payments.router", "Ghost", [A("config_key", value="retries=3")], supersedes=old)
+    new = rec(conn, repo, "Payments.router", "Modern", [blob("src/payments/service.py")], supersedes=old)
+    j = recall(conn, repo, "router", limit=50)
+    (h,) = [e for e in j["history"] if e["claim_id"] == old]
+    assert h["state"] == "SUPERSEDED" and h["superseded_by"] == [new]
+    assert ghost not in json.dumps(j) and new in h["reason"]["summary"]
