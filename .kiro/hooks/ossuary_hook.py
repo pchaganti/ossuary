@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Ossuary's hook handler: the only place the gate logic lives. Standard library and this app's backend only.
 
-  ossuary_hook.py pre-tool-use   PreToolUse: block a write to a repository path that has no fresh recall ticket
+  ossuary_hook.py pre-tool-use   PreToolUse: block a write to a claimed path that has no fresh recall ticket
+  (a path with no claim anchored to it passes: there is nothing to recall)
   ossuary_hook.py stop           Stop: ask for one more turn when an anchored path drifted and no claim was recorded
 
 Both the Hooks-page store (installed by scripts/register_hooks.py) and the repo's recall-gate.json call this file.
@@ -119,6 +120,9 @@ def pre_tool_use(event: dict) -> int:
         if rel is None:
             return ALLOW  # a file outside the configured repository is not this gate's to judge
         with read_only_store() as conn:
+            if not recall.path_is_covered(conn, os.path.realpath(repo), rel):
+                note(f"{rel} has no claim anchored to it; nothing to recall")
+                return ALLOW
             decision = recall.gate_decision(conn, repo, rel, head)
         if decision.allow:
             return ALLOW

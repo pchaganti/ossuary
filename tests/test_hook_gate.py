@@ -102,8 +102,17 @@ def test_a_ticket_from_an_old_head_blocks_after_a_commit(app):
 
 @pytest.mark.parametrize("tool", ["write", "fs_write", "str_replace", "Write File"])
 def test_every_write_title_is_gated(app, tool):
-    _, root, _, _ = app
+    h, root, _, conn = app
+    record(h, conn)
     assert run(root, "pre-tool-use", write_event(P, tool))[0] == 2
+
+
+def test_a_write_to_a_path_with_no_claim_passes(app):
+    h, root, _, conn = app
+    record(h, conn)
+    code, out, err = run(root, "pre-tool-use", write_event("new/file.py"))
+    assert code == 0 and out == ""
+    assert "no claim anchored to it" in err
 
 
 @pytest.mark.parametrize("tool", ["Read File", "read", "fs_read", "execute_bash", "@ossuary:ossuary/recall_claims"])
@@ -148,6 +157,7 @@ def test_no_store_yet_blocks_a_repo_write(app):
 
 def test_handler_works_from_another_working_directory_and_writes_nothing_on_pre_tool_use(app, tmp_path):
     h, root, data, conn = app
+    record(h, conn)
     before = sorted(p.name for p in data.rglob("*"))
     assert run(root, "pre-tool-use", write_event(P), cwd=str(tmp_path))[0] == 2
     assert sorted(p.name for p in data.rglob("*")) == before
