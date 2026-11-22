@@ -2,6 +2,8 @@
 
 # Ossuary
 
+<img src="assets/icon.png" alt="Ossuary icon" width="128">
+
 A memory ledger for coding agents. Every belief is anchored to a commit, a blob and a test, and it is refused when the chain breaks.
 
 Your agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Nothing asks it.
