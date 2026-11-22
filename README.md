@@ -1,16 +1,20 @@
-<!-- Draft, November 18, 2026. Replace every <...> before December 3, and delete this comment. -->
+<!-- Draft, November 18, 2026. Top rewritten November 22 after the Docket rendered. Replace every <...> before December 3, and delete this comment. -->
 
 # Ossuary
 
 A memory ledger for coding agents. Every belief is anchored to a commit, a blob and a test, and it is refused when the chain breaks.
 
-## The problem
+Your agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Nothing asks it.
 
-An agent remembers that `PaymentService` uses `PaymentProviderV1`. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git has the history. The agent does not consult it, and nothing in the loop makes it.
+Ossuary sits between the agent's memory and the code. Each recorded belief carries its evidence: the commit it was formed at, the blob hash of the file, the symbol, the test node. Before the belief is served again, the evidence is rechecked. If the file moved, the claim comes back `STALE`, with the commit where the drift started. If a cited test is re-run and now fails, the claim comes back `REFUTED`. If an anchor cannot be resolved, the claim comes back `UNVERIFIABLE`, because a check that launders uncertainty into fact is worse than no check. And there is no code path that returns a belief without its state: the shape of the response is the policy.
 
-Ossuary is the layer between the agent's memory and the code. A claim carries its evidence: the commit it was formed at, the blob hash of the file, the symbol, the test node. Before the belief is served again, the evidence is checked. If the file moved, the claim comes back `STALE`, with the commit where the drift started. If a test that was cited is re-run and now fails, it comes back `REFUTED`; a cheap check otherwise confirms the node still exists. If an anchor cannot be resolved, it comes back `UNVERIFIABLE` rather than `VALID`, because a check that launders uncertainty into fact is worse than no check.
+## The demo, in sixty seconds
 
-The rule that makes it a product rather than a dashboard: there is no code path that returns a belief without its state. The shape of the response is the policy.
+1. The agent records a belief about a file. Ossuary stores the commit, the blob, the symbol span and the test node, and checks it once at write.
+2. Someone edits the file without recalling first. The write gate blocks, naming the path and the commit that killed the belief.
+3. The agent recalls the same belief. It arrives `STALE`, with the first change and the reason, before any edit lands.
+
+Then open the third screen, the Graveyard: everything that died overnight, each with the commit that killed it.
 
 ## What it does
 
