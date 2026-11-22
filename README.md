@@ -13,16 +13,18 @@ Ossuary sits between Kiro's memory and the code. Each recorded belief carries it
 ## The demo, in sixty seconds
 
 1. The Kiro agent records a belief about a file. Ossuary stores the commit, the blob, the symbol span and the test node, and checks it once at write.
-2. Someone edits the file without recalling first. The write gate blocks, naming the path and the commit that killed the belief.
+2. Someone edits the file without recalling first. The write gate blocks, naming the path and the commit the belief was last checked against.
 3. The Kiro agent recalls the same belief. It arrives `STALE`, with the first change and the reason, before any edit lands.
 
 Then open the third screen, the Graveyard: everything that died overnight, each with the commit that killed it.
+
+A recorded session of those three steps, with the Docket beside the chat, renders offline at [`replay/index.html`](replay/index.html).
 
 ## What it does
 
 - **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`.
 - **Eight states**: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `QUARANTINED`.
-- **A gate before the edit, with a Stop backstop.** A `PreToolUse` hook blocks a write to an indexed path when no fresh recall covers it and the host supplies the path, and prints the path and the commit. On 0.13.0, dashboard edit tools can omit the path (#32830); the `Stop` hook then refuses the turn. The hook is a nudge with teeth, not the boundary; the envelope is the boundary.
+- **A gate before the edit, with a Stop backstop.** A `PreToolUse` hook blocks a write to a path with a claim anchored to it when no fresh recall covers it and the host supplies the path, and prints the path and the commit. A path with no claim passes: there is nothing to recall. On 0.13.0, dashboard edit tools can omit the path (#32830); the `Stop` hook then refuses the turn. The hook is a nudge with teeth, not the boundary; the envelope, the response shape from the paragraphs above, is the boundary.
 - **A nightly sweep.** A scheduled script, with no model in it, revalidates every live claim at 02:00 and writes an obituary of what died overnight. The Auditor agent reviews what it could not settle, when you ask.
 
 ## Quick start
@@ -92,7 +94,7 @@ The longer write-up is `<link, December 3>`.
 - The gate covers the edit tools only when the permission event carries `tool_input.path`. On 0.13.0, dashboard `str_replace` and `fs_write` can omit it (#32830); those writes are caught by Stop at the end of the turn, not before. A write through a shell redirect is also caught at the end.
 - A cited test is evidence at the recorded commit. A later failure in code the claim never anchored is not detected until a deep re-check.
 - One repository per install.
-- The floor is Kiro Crew `0.13.0`, the first stable of the 0.13 line, published November 19. The 0.13.0 SDK is seam 9; `useChatLauncher` comes from that seam, the Graveyard button hides when it is absent, and nothing above the floor is assumed.
+- The floor is Kiro Crew `0.13.0`, the first stable of the 0.13 line, published November 19. `useChatLauncher` comes from the 0.13.0 SDK; the Graveyard button hides when it is absent, and nothing above the floor is assumed.
 - Validity is computed at read. There is no push that makes a served claim fresher, which is why the sweep is a convenience rather than the guarantee.
 
 ## License and disclosure
