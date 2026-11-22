@@ -14,7 +14,6 @@ var FILTERS = {
 	review: "Needs review",
 	valid: "Valid"
 };
-var API = "/api/apps/ossuary";
 // src/states.ts
 var STATES = [
 	"VALID",
@@ -36,17 +35,17 @@ var NEEDS_REVIEW = [
 var isState = (s) => typeof s === "string" && STATES.includes(s);
 var needsReview = (s) => NEEDS_REVIEW.includes(s);
 var qs = (o) => Object.entries(o).filter(([, v]) => v !== void 0 && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
-var listClaims = (api, o = {}) => api.get(`${API}/claims?${qs({
+var listClaims = (api, o = {}) => api.get(`/claims?${qs({
 	limit: 200,
 	scope_paths: o.scope
 })}`);
-var countReview = async (api) => (await api.get(`${API}/claims?${qs({
+var countReview = async (api) => (await api.get(`/claims?${qs({
 	state: NEEDS_REVIEW.join(","),
 	limit: 1
 })}`)).total;
-var getClaim = (api, id) => api.get(`${API}/claims/${encodeURIComponent(id)}`);
-var recheck = (api, id) => api.post(`${API}/recheck`, { claim_id: id });
-var pendingFilter = (api) => api.get(`${API}/pending-filter`);
+var getClaim = (api, id) => api.get(`/claims/${encodeURIComponent(id)}`);
+var recheck = (api, id) => api.post(`/recheck`, { claim_id: id });
+var pendingFilter = (api) => api.get(`/pending-filter`);
 var hostStatus = (api) => api.get("/api/status");
 function reason(e) {
 	const err = e;
