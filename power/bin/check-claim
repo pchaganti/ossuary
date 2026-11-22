@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""check-claim PATH COMMIT BLOB: is the file at HEAD still the one a belief was recorded against?
+
+Standard library and git only. Run it inside the repository being checked. PATH is relative to the
+repository root. It reads committed content at HEAD; uncommitted edits are not seen.
+
+  VALID  PATH BLOB                  exit 0   HEAD:PATH hashes to BLOB
+  STALE  PATH first change SHA ...  exit 1   the first commit after COMMIT that touched PATH
+  GONE   PATH ...                   exit 1   PATH is not in HEAD; SHA is the commit that touched it last
+  usage or git errors go to stderr, exit 2
+"""
+import subprocess
+import sys
+
+
+def git(*args):
+    p = subprocess.run(["git", *args], capture_output=True, text=True)
+    return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+def main(argv):
+    if len(argv) != 4:
+        print(__doc__.split("\n\n")[0], file=sys.stderr)
+        return 2
+    path, commit, recorded = argv[1:]
+    rc, _, _ = git("rev-parse", "--verify", "--quiet", commit + "^{commit}")
+    if rc:
+        print(f"error: {commit} is not a commit in this repository", file=sys.stderr)
+        return 2
+    rc, current, _ = git("rev-parse", f"HEAD:{path}")
+    if rc == 0 and current == recorded:
+        print(f"VALID {path} {current}")
+        return 0
+    _, first, _ = git("rev-list", "--reverse", f"{commit}..HEAD", "--", path)
+    first = first.split("\n")[0]
+    if rc:
+        print(f"GONE {path} is not in HEAD" + (f"; first change after {commit[:7]} is {first[:7]}" if first else ""))
+        return 1
+    if first:
+        _, subject, _ = git("log", "-1", "--format=%s", first)
+        print(f"STALE {path} first change {first[:7]} {subject}")
+    else:
+        print(f"STALE {path} now {current[:7]}, recorded {recorded[:7]}; no commit after {commit[:7]} touched it")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
