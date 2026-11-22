@@ -1,6 +1,6 @@
 # Trace store: requirements
 
-Status: draft for design review. No code, tests or migrations exist yet.
+Status: implemented November 22. The code, the tests and the migrations exist; this file is the record, not the plan.
 
 The trace store is the append-only SQLite record that holds claims, their anchors, their evidence and their checks, plus two derived tables (`dockets`, `tickets`). It lives in `backend/trace_store.py`. Its job is to make the evidence chain impossible to rewrite through any honest code path and detectable when rewritten through a dishonest one.
 

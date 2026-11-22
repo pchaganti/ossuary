@@ -504,32 +504,49 @@ def _py_landmark(name: str, kinds=("def", "class")):
     return _re.compile(r"^[ \t]*(?:async[ \t]+)?(?:" + "|".join(kinds) + r")[ \t]+" + _re.escape(name) + r"(?![A-Za-z0-9_])")
 
 
-def _bracket_delta(line: str) -> int:
-    depth, quote, i = 0, None, 0
-    while i < len(line):
-        ch = line[i]
-        if quote:
-            if ch == "\\":
+_TRIPLE = ("'''", '"""')
+
+def _bracket_delta(line: str, quote=None):
+    """Bracket depth delta ignoring quoted spans, with the closing quote state.
+
+    `quote` threads triple-quoted-string state across lines: None, a single quote, or a
+    triple quote. Single-quoted spans never cross a line; triple-quoted ones do, so a
+    docstring holding column-0 lines or brackets cannot end the span early or corrupt it."""
+    depth, i, n = 0, 0, len(line)
+    while i < n:
+        if quote in _TRIPLE:
+            if line[i] == "\\":
                 i += 1
-            elif ch == quote:
+            elif line.startswith(quote, i):
+                quote, i = None, i + 2
+        elif quote:
+            if line[i] == "\\":
+                i += 1
+            elif line[i] == quote:
                 quote = None
-        elif ch in "'\"":
-            quote = ch
-        elif ch == "#":
+        elif line.startswith(_TRIPLE, i):
+            quote = line[i:i + 3]
+            i += 2
+        elif line[i] in "'\"":
+            quote = line[i]
+        elif line[i] == "#":
             break
-        elif ch in "([{":
+        elif line[i] in "([{":
             depth += 1
-        elif ch in ")]}":
+        elif line[i] in ")]}":
             depth -= 1
         i += 1
-    return depth
+    if quote not in _TRIPLE:
+        quote = None  # a single-quoted span ends at the line, broken or not
+    return depth, quote
 
 
 def _py_block(lines, h):
     """(end_exclusive) of the block whose header starts at line index h, or a Reason."""
-    depth, j = 0, h
+    depth, j, quote = 0, h, None
     while True:
-        depth += _bracket_delta(lines[j])
+        delta, quote = _bracket_delta(lines[j], quote)
+        depth += delta
         if depth <= 0:
             break
         j += 1
@@ -537,7 +554,11 @@ def _py_block(lines, h):
             return Reason.CAP_EXCEEDED
     base = _indent(lines[h])
     k = j + 1
-    while k < len(lines) and (not lines[k].strip() or _indent(lines[k]) > base):
+    while k < len(lines):
+        in_string = quote in _TRIPLE  # a line starting inside a docstring is body, whatever its indent
+        _, quote = _bracket_delta(lines[k], quote)
+        if not in_string and lines[k].strip() and _indent(lines[k]) <= base:
+            break
         k += 1
     while k > h + 1 and not lines[k - 1].strip():
         k -= 1
@@ -559,9 +580,10 @@ def _body_indent(lines, header_end, block_end):
 
 
 def _header_end(lines, h):
-    depth, j = 0, h
+    depth, j, quote = 0, h, None
     while True:
-        depth += _bracket_delta(lines[j])
+        delta, quote = _bracket_delta(lines[j], quote)
+        depth += delta
         if depth <= 0 or j + 1 >= len(lines):
             return j + 1
         j += 1
@@ -601,17 +623,76 @@ def _brace_landmark(language, name):
     return _re.compile(r"^[ \t]*(?:func|const)[ \t]+" + n + r"(?![A-Za-z0-9_])")
 
 
+def _mask_line(line: str, language: str, state):
+    """The line with string spans and comments blanked, so brace counting sees code only.
+
+    `state` is (block_comment, quote) threaded across lines; quote is None, a quote, or
+    a backtick. Only backtick spans cross lines. A template literal and its `${...}`
+    interior are masked together: a brace there can push the span long (fail closed),
+    never short. `#` is code: a JS private field is not a comment."""
+    block, quote = state
+    out = list(line)
+    n = len(line)
+
+    def blank(a, b):
+        for k in range(a, min(b, n)):
+            out[k] = " "
+
+    i = 0
+    while i < n:
+        if block:
+            end = line.find("*/", i)
+            if end == -1:
+                blank(i, n)
+                return "".join(out), (True, quote)
+            blank(i, end + 2)
+            i, block = end + 2, False
+            continue
+        if quote:
+            if line[i] == "\\" and not (language == "go" and quote == "`"):
+                blank(i, i + 2)
+                i += 2
+                continue
+            if line[i] == quote:
+                blank(i, i + 1)
+                quote, i = None, i + 1
+                continue
+            blank(i, i + 1)
+            i += 1
+            continue
+        if line.startswith("/*", i):
+            blank(i, i + 2)
+            block, i = True, i + 2
+            continue
+        if line.startswith("//", i):
+            blank(i, n)
+            break
+        if line[i] in ("'", '"', "`"):
+            quote = line[i]
+            blank(i, i + 1)
+            i += 1
+            continue
+        i += 1
+    if quote in ("'", '"'):
+        quote = None  # a single-line quote ends at the line, broken or not
+    return "".join(out), (block, quote)
+
+
 def _locate_brace(lines, language, symbol):
     if "." in symbol:
         return Reason.UNSUPPORTED_SYMBOL
+    masked, state = [], (False, None)
+    for ln in lines:
+        m, state = _mask_line(ln, language, state)
+        masked.append(m)
     pat = _brace_landmark(language, symbol)
-    hits = [i for i, ln in enumerate(lines) if pat.match(ln)]
+    hits = [i for i, ln in enumerate(masked) if pat.match(ln)]
     if not hits:
         return Reason.SYMBOL_NOT_FOUND
     h = hits[0]
     depth, opened = 0, False
     for j in range(h, min(len(lines), h + BRACE_CAP)):
-        line = lines[j]
+        line = masked[j]
         if not opened and "{" not in line and line.rstrip().endswith(";"):
             return h, j + 1, len(hits)
         for ch in line:

@@ -147,7 +147,8 @@ def test_lint_accepts_the_real_migrations_and_flags_bad_ones():
     assert ts.lint_migrations((ok,)) == []
     for bad in ("UPDATE claims SET subject = 'x'", "DELETE FROM checks", "INSERT OR REPLACE INTO claims VALUES (1)",
                 "DROP TABLE evidence", "ALTER TABLE claims DROP COLUMN note", "ALTER TABLE claims RENAME TO c2",
-                "ALTER TABLE claims ADD COLUMN y TEXT NOT NULL", "DROP TRIGGER claims_no_update"):
+                "ALTER TABLE claims ADD COLUMN y TEXT NOT NULL", "DROP TRIGGER claims_no_update",
+                "UPDATE OR IGNORE claims SET subject = 'x'", "WITH x AS (SELECT 1) DELETE FROM checks"):
         assert ts.lint_migrations((ts.Migration(9, (bad,)),)), bad
 
 

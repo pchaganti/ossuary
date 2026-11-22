@@ -1,6 +1,6 @@
 # Recall policy: requirements
 
-Status: draft for design review. No code, tests or migrations exist yet.
+Status: implemented November 22. The code, the tests and the migrations exist; this file is the record, not the plan.
 
 `recall_claims` answers "what do we know about this?" with claims and their states, never with bare facts. This spec covers the tool's matching, freshness, ranking, response envelope and limits, the docket states it may serve as current, how contradictions are shown, and the recall ticket the `PreToolUse` gate reads. It lives in `backend/recall.py`.
 

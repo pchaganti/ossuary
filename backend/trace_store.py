@@ -499,24 +499,49 @@ def open_store(data_dir, *, busy_timeout_ms: int = 5000) -> sqlite3.Connection:
 _PROTECTED = re.compile(r"(CLAIMS|ANCHORS|EVIDENCE|CHECKS|LEDGER_SEALS)")
 
 
+_VERB = re.compile(r"UPDATE(?: OR (?:IGNORE|REPLACE|FAIL|ABORT|ROLLBACK))?|DELETE FROM|INSERT OR REPLACE INTO|"
+                    r"REPLACE INTO|DROP TABLE(?: IF EXISTS)?|ALTER TABLE|DROP TRIGGER|CREATE TRIGGER")
+
+
+def _main_verb(s):
+    """The statement's leading verb at paren depth 0, so UPDATE OR IGNORE and a WITH prefix cannot hide it."""
+    depth, found = 0, None
+    for m in re.finditer(r"\(|\)|\b(?:" + _VERB.pattern + r")\b", s):
+        tok = m.group(0)
+        if tok == "(":
+            depth += 1
+        elif tok == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            found = (tok, s[m.end():].lstrip())
+    return found or (None, None)
+
+
 def lint_migrations(migrations) -> list:
     """Problems a migration must not have against the append-only tables (R2.9)."""
     problems = []
     for m in migrations:
         stmts = [re.sub(r"\s+", " ", s).strip().upper() for s in m.statements]
         for i, s in enumerate(stmts):
-            head = re.match(r"^(UPDATE|DELETE FROM|INSERT OR REPLACE INTO|REPLACE INTO|DROP TABLE(?: IF EXISTS)?) (\w+)", s)
-            if head and _PROTECTED.fullmatch(head.group(2)):
-                problems.append((m.version, s, "rewrites or drops an append-only table"))
-            alter = re.match(r"^ALTER TABLE (\w+) (DROP|RENAME)", s)
-            if alter and _PROTECTED.fullmatch(alter.group(1)):
-                problems.append((m.version, s, "drops or renames on an append-only table"))
-            add = re.match(r"^ALTER TABLE (\w+) ADD COLUMN", s)
-            if add and "NOT NULL" in s and "DEFAULT" not in s:
-                problems.append((m.version, s, "added column is neither nullable nor defaulted"))
-            drop = re.match(r"^DROP TRIGGER (?:IF EXISTS )?(\w+)", s)
-            if drop and not any(re.match(rf"^CREATE TRIGGER {drop.group(1)}\b", later) for later in stmts[i + 1:]):
-                problems.append((m.version, s, "trigger dropped and not recreated"))
+            verb, rest = _main_verb(s)
+            if (verb or '').startswith('UPDATE'):
+                verb = 'UPDATE'  # UPDATE OR IGNORE and kin rewrite just the same
+            table = rest.split(" ", 1)[0] if rest else ""
+            if verb in ("UPDATE", "DELETE FROM", "INSERT OR REPLACE INTO", "REPLACE INTO") or \
+                    (verb or "").startswith("DROP TABLE"):
+                if _PROTECTED.fullmatch(table):
+                    problems.append((m.version, s, "rewrites or drops an append-only table"))
+            elif verb == "ALTER TABLE":
+                what = rest.split(" ", 2)
+                if len(what) >= 2 and what[1] in ("DROP", "RENAME") and _PROTECTED.fullmatch(what[0]):
+                    problems.append((m.version, s, "drops or renames on an append-only table"))
+                if len(what) >= 2 and what[1] == "ADD" and "NOT NULL" in s and "DEFAULT" not in s:
+                    problems.append((m.version, s, "added column is neither nullable nor defaulted"))
+            elif verb == "DROP TRIGGER":
+                name = rest.split(" ", 2)
+                name = name[2] if name[:2] == ["IF", "EXISTS"] else name[0]
+                if not any(re.match(rf"^CREATE TRIGGER {name}\b", later) for later in stmts[i + 1:]):
+                    problems.append((m.version, s, "trigger dropped and not recreated"))
     return problems
 
 

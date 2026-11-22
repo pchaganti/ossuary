@@ -201,3 +201,16 @@ def test_path_is_covered(world):
     ts.record_claim(conn, repo.path, ClaimInput("r", "Q", "uses", "k", "a", anchors=(A("config_key", value="v"),)),
                     checker=v.checker_for(repo.path))
     assert not rc.path_is_covered(conn, "r", "nowhere.py")
+
+
+def test_a_lone_surrogate_in_the_path_denies_without_raising(tmp_path):
+    bad = "a\ud800b.py"
+    msg = rc.deny_message(bad, "b02c915" + "0" * 33)
+    assert msg.startswith("BLOCKED: no recall for ") and msg.endswith(TAIL)
+    msg.encode("utf-8")  # the message itself must be printable
+    conn = ts.open_store(tmp_path / "data")
+    try:
+        decision = rc.gate_decision(conn, "/repo", bad, "b02c915" + "0" * 33)
+    finally:
+        conn.close()
+    assert decision.allow is False

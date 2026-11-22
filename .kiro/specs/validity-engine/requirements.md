@@ -1,6 +1,6 @@
 # Validity engine: requirements
 
-Status: draft for design review. No code, tests or migrations exist yet.
+Status: implemented November 22. The code, the tests and the migrations exist; this file is the record, not the plan.
 
 The validity engine takes a recorded claim and a repository state and decides one of five check outcomes: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`. It lives in `backend/validity.py`. It reads the trace store and git, optionally runs one pytest invocation per test anchor, and appends one `checks` row (plus evidence) through the store.
 

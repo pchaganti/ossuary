@@ -418,3 +418,17 @@ def test_a_quarantined_successor_leaves_no_trace_in_the_superseded_entry(world):
     (h,) = [e for e in j["history"] if e["claim_id"] == old]
     assert h["state"] == "SUPERSEDED" and h["superseded_by"] == [new]
     assert ghost not in json.dumps(j) and new in h["reason"]["summary"]
+
+
+def test_storebusy_propagates_rather_than_becoming_a_per_claim_failure(world, monkeypatch):
+    conn, repo = world
+    repo.commit({"src/payments/service.py": SVC})
+    rec(conn, repo, "Payments.provider", "V1", [blob("src/payments/service.py")])
+    repo.commit({"src/payments/other.py": "o\n"}, message="move HEAD so the claim needs a fresh check")
+
+    def busy(*args, **kwargs):
+        raise ts.StoreBusy("database is locked")
+
+    monkeypatch.setattr(v, "check_many", busy)
+    with pytest.raises(ts.StoreBusy):
+        recall(conn, repo, "provider")

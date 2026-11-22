@@ -598,6 +598,8 @@ def recall_claims(conn, repo, repo_id: str, query, scope_paths=None, limit=None,
                     validity.check_many(conn, repo, [cid], False, runner=runner)
                 except validity.GitUnavailable as exc:
                     raise ValidationUnavailable(str(exc)) from exc
+                except trace_store.StoreBusy:
+                    raise  # R18.3: contention propagates, it is never a per-claim failure
                 except Exception as exc:  # isolated per claim and reported, never served
                     failures[cid] = type(exc).__name__
 
@@ -724,7 +726,8 @@ class GateDecision:
 
 def fit_path(path: str) -> str:
     """The path is the elastic clause: whole if it fits in 137 UTF-8 bytes, else '...' plus its longest suffix."""
-    raw = path.encode("utf-8")
+    path = path.encode('utf-8', 'replace').decode('utf-8')  # lone surrogates become U+FFFD up front
+    raw = path.encode('utf-8')
     if len(raw) <= PATH_BUDGET:
         return path
     room = PATH_BUDGET - len(ELLIPSIS)

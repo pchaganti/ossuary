@@ -240,3 +240,24 @@ def test_the_locator_contains_no_model_random_or_clock():
     src = inspect.getsource(v._locate_python) + inspect.getsource(v._locate_brace) + inspect.getsource(v.locate)
     for bad in ("random", "time.", "datetime", "secrets"):
         assert bad not in src
+
+
+def test_a_docstring_with_column_zero_lines_does_not_cut_the_span():
+    src = 'def f():\n    """Doc.\ncol0 line inside string\n    """\n    a = 1\n    b = 2\n'
+    got = locate(src, "python", "f")
+    assert isinstance(got, Located) and (got.start, got.end) == (1, 6)
+    edited = src.replace("b = 2", "b = 99")
+    assert locate(edited, "python", "f").sha != got.sha
+
+
+def test_brackets_inside_a_docstring_do_not_corrupt_the_depth():
+    src = 'def f(a=(1, 2)):\n    """Not a call: foo([1])."""\n    return a\n'
+    got = locate(src, "python", "f")
+    assert isinstance(got, Located) and (got.start, got.end) == (1, 3)
+
+
+def test_braces_inside_strings_and_comments_do_not_move_the_span():
+    assert locate('function g() {\n  const s = "{";\n  return s;\n}\n', "js", "g").end == 4
+    assert locate('function g() {\n  const s = "}";\n  return 1;\n}\n', "js", "g").end == 4
+    assert locate('function g() { // {\n  return 1;\n}\n', "js", "g").end == 3
+    assert locate('func g() string {\n\ts := `}{`\n\treturn s\n}\n', "go", "g").end == 4
