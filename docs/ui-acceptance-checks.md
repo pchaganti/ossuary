@@ -160,6 +160,8 @@ PASS: `media: true` and `transition: 0s`. If the shell does not propagate the me
 
 **Results, first pass, 2026-11-21.** Run from the repo root against `ui/src` at the commit that holds this line. B1 to B4 need a mounted panel, which needs `app.json` from prompt 5 and a browser, and none exists in the session that wrote this.
 
+**Results, second pass, 2026-11-22.** The panel mounts after the permission fix and the Docket loads owner-verified data, so B1 to B4 are runnable; their outputs are still unrecorded.
+
 | Check | Mark | Output |
 | --- | --- | --- |
 | A1 | PASS | `29 distinct colours, 0 outside the table` |
@@ -169,10 +171,10 @@ PASS: `media: true` and `transition: 0s`. If the shell does not propagate the me
 | A5 | PASS | `1 1` and `no graph library`, rerun at T05 once `app.json` existed |
 | A6 | PASS | `no spinner` |
 | A7 | PASS | no `overflow-x: auto` and no 380px declaration; `height: 44px` and `min-height: 32px` found in `ui/src/ossuary.css` |
-| B1 | BLOCKED | no mounted panel |
-| B2 | BLOCKED | no mounted panel |
-| B3 | BLOCKED | no mounted panel |
-| B4 | BLOCKED | no mounted panel; the selector is now `.oss-chip`, because the build carries `data-ossuary` and no other data attribute |
+| B1 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output |
+| B2 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output |
+| B3 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output |
+| B4 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output. The selector stays `.oss-chip`, because the build carries `data-ossuary` and no other data attribute |
 
 ## C. State matrix, one recipe each
 
