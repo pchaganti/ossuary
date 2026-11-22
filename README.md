@@ -76,6 +76,10 @@ No graph view. Three surfaces, and the inspector is where the evidence lives.
 | Hooks | `.kiro/hooks/ossuary_hook.py` and `recall-gate.json` (the product's gate), `check-docs.json` (the build's own) |
 | MCP | `mcp/{server,tools,schemas}.py`, registered at enable |
 | Agents | `agents/archivist.json`, `auditor.json`, `investigator.json` |
+| Skills | `skills/state-aware-memory/SKILL.md` |
+| Jobs and cron | the `revalidate` durable job behind the Inspector button, the 02:00 `nightly-revalidation` script cron |
+| Lessons | `POST /api/apps/ossuary/lesson`, flushed to the host's `POST /api/lessons` |
+| UI surfaces | Docket panel tab, Graveyard page at `/apps/ossuary`, file-menu item, review-count badge, gated chat launcher |
 | Property-based tests | `tests/properties/` |
 | Power | `power/plugin.json` |
 | Surface comparison | `docs/kiro-surfaces.md` |
