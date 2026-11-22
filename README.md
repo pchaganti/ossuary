@@ -4,17 +4,17 @@
 
 <img src="assets/icon.png" alt="Ossuary icon" width="128">
 
-A memory ledger for coding agents. Every belief is anchored to a commit, a blob and a test, and it is refused when the chain breaks.
+A memory ledger for Kiro agents, installed as a Crew app. Every belief is anchored to a commit, a blob and a test, and it is refused when the chain breaks.
 
-Your agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Nothing asks it.
+Your Kiro agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Nothing asks it.
 
-Ossuary sits between the agent's memory and the code. Each recorded belief carries its evidence: the commit it was formed at, the blob hash of the file, the symbol, the test node. Before the belief is served again, the evidence is rechecked. If the file moved, the claim comes back `STALE`, with the commit where the drift started. If a cited test is re-run and now fails, the claim comes back `REFUTED`. If an anchor cannot be resolved, the claim comes back `UNVERIFIABLE`, because a check that launders uncertainty into fact is worse than no check. And there is no code path that returns a belief without its state: the shape of the response is the policy.
+Ossuary sits between Kiro's memory and the code. Each recorded belief carries its evidence: the commit it was formed at, the blob hash of the file, the symbol, the test node. Before the belief is served again, the evidence is rechecked. If the file moved, the claim comes back `STALE`, with the commit where the drift started. If a cited test is re-run and now fails, the claim comes back `REFUTED`. If an anchor cannot be resolved, the claim comes back `UNVERIFIABLE`, because a check that launders uncertainty into fact is worse than no check. And there is no code path that returns a belief without its state: the shape of the response is the policy.
 
 ## The demo, in sixty seconds
 
-1. The agent records a belief about a file. Ossuary stores the commit, the blob, the symbol span and the test node, and checks it once at write.
+1. The Kiro agent records a belief about a file. Ossuary stores the commit, the blob, the symbol span and the test node, and checks it once at write.
 2. Someone edits the file without recalling first. The write gate blocks, naming the path and the commit that killed the belief.
-3. The agent recalls the same belief. It arrives `STALE`, with the first change and the reason, before any edit lands.
+3. The Kiro agent recalls the same belief. It arrives `STALE`, with the first change and the reason, before any edit lands.
 
 Then open the third screen, the Graveyard: everything that died overnight, each with the commit that killed it.
 
