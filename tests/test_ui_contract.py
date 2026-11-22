@@ -174,3 +174,13 @@ def test_graveyard_died_overnight_reads_the_obituary_route_and_is_absent_when_em
     assert "{overnight.length ? (" in g and "getObituary(apiRef.current)" in g
     assert "<Chip state={d.state} />" in g and 'className="oss-grave"' in g
     assert "api.get<DeathRow[]>(`${API}/obituary`)" in (SRC / "api.ts").read_text()
+
+
+def test_recheck_polls_focus_moves_and_chips_stay_nonempty():
+    inspector = (SRC / "Inspector.tsx").read_text()
+    assert "setTimeout(r, 2000)" in inspector and "The re-check is still running" in inspector
+    assert "sectionRef.current?.querySelector('button')?.focus()" in inspector
+    claimlist = (SRC / "ClaimList.tsx").read_text()
+    assert "(!selectedVisible && i === 0)" in claimlist
+    chip = (SRC / "Chip.tsx").read_text()
+    assert "if (!state) return null" in chip

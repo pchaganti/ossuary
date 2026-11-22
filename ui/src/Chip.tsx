@@ -6,6 +6,7 @@ import { isState } from './states'
 // state and a low-contrast view still shows it. A state outside the eight is shown as its word with the
 // neutral tint, never dropped.
 export function Chip({ state }: { state: string }) {
+  if (!state) return null // a claim with no docket row renders no chip, never an empty one
   const known = isState(state)
   return <span className={`oss-chip ${known ? `s-${state.toLowerCase()}` : ''}`}>{state}</span>
 }

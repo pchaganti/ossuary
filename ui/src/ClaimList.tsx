@@ -36,6 +36,11 @@ export function ClaimList({
     }
   }, [selectedId, start])
 
+  useEffect(() => {
+    // The list remounts when the Inspector closes: put focus back on the selected row.
+    if (selectedId) items.current.get(selectedId)?.focus()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   const move = (to: number) => {
     const next = Math.min(rows.length - 1, Math.max(0, to))
     const el = box.current
@@ -65,6 +70,9 @@ export function ClaimList({
         onKeyDown={onKey}
       >
         {visible.map((c, i) => {
+          // A virtualised selected row may be out of the window, and then nothing in the
+          // document holds the Tab stop. The first visible row keeps it in that case.
+          const selectedVisible = index >= start && index < start + WINDOW
           const selected = c.claim_id === selectedId
           const path = c.paths?.[0] ?? ''
           const age = ago(c.since)
@@ -78,7 +86,7 @@ export function ClaimList({
               className="oss-row"
               role="option"
               aria-selected={selected}
-              tabIndex={selected || (index < 0 && start + i === 0) ? 0 : -1}
+              tabIndex={selected || (!selectedVisible && i === 0) ? 0 : -1}
               style={{ position: 'absolute', top: (start + i) * ROW_HEIGHT, left: 0, right: 0 }}
               onClick={() => (onSelect(c.claim_id), onOpen(c.claim_id))}
             >

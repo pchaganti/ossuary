@@ -55,6 +55,7 @@ function reason(e) {
 }
 // src/Chip.tsx
 function Chip({ state }) {
+	if (!state) return null;
 	const known = isState(state);
 	return /* @__PURE__ */ jsx("span", {
 		className: `oss-chip ${known ? `s-${state.toLowerCase()}` : ""}`,

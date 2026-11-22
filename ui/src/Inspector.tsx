@@ -77,6 +77,16 @@ export function Inspector({
   const [loading, setLoading] = useState(true)
   const [skeleton, setSkeleton] = useState(false)
   const [running, setRunning] = useState<{ before: string | null; job?: string } | null>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    // The list unmounts under the Inspector, so the row that had focus is gone: land inside instead.
+    sectionRef.current?.querySelector('button')?.focus()
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [id])
   const [copied, setCopied] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const runningRef = useRef(running)
@@ -124,9 +134,23 @@ export function Inspector({
     setRunning({ before: checks[0]?.check_id ?? null })
     try {
       const got = await recheck(apiRef.current, id)
-      if (got.job_id) setRunning({ before: checks[0]?.check_id ?? null, job: got.job_id })
-      else setRunning(null)
-      await read()
+      if (!got.job_id) {
+        setRunning(null)
+        await read()
+        return
+      }
+      // The host runs the check as a job: poll until a new check lands, so the button cannot stick.
+      setRunning({ before: checks[0]?.check_id ?? null, job: got.job_id })
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 2000))
+        if (!alive.current) return
+        await read()
+        if (!runningRef.current) return
+      }
+      if (alive.current && runningRef.current) {
+        setRunning(null)
+        setNote('The re-check is still running; refresh to see it.')
+      }
     } catch (e) {
       setRunning(null)
       setNote(reason(e).text)
@@ -145,7 +169,7 @@ export function Inspector({
   }
 
   return (
-    <section className="oss-inspector" data-ossuary="inspector" aria-label="Evidence">
+    <section className="oss-inspector" data-ossuary="inspector" aria-label="Evidence" ref={sectionRef}>
       <div className="oss-ihead">
         <Btn onClick={onBack}>Docket</Btn>
         <span className="oss-label oss-grow">Evidence</span>

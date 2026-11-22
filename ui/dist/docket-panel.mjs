@@ -62,6 +62,7 @@ function reason(e) {
 }
 // src/Chip.tsx
 function Chip({ state }) {
+	if (!state) return null;
 	const known = isState(state);
 	return /* @__PURE__ */ jsx("span", {
 		className: `oss-chip ${known ? `s-${state.toLowerCase()}` : ""}`,
@@ -107,6 +108,9 @@ function ClaimList({ rows, selectedId, onSelect, onOpen }) {
 			byKeyboard.current = false;
 		}
 	}, [selectedId, start]);
+	useEffect(() => {
+		if (selectedId) items.current.get(selectedId)?.focus();
+	}, []);
 	const move = (to) => {
 		const next = Math.min(rows.length - 1, Math.max(0, to));
 		const el = box.current;
@@ -138,6 +142,7 @@ function ClaimList({ rows, selectedId, onSelect, onOpen }) {
 			},
 			onKeyDown: onKey,
 			children: visible.map((c, i) => {
+				const selectedVisible = index >= start && index < start + 25;
 				const selected = c.claim_id === selectedId;
 				const path = c.paths?.[0] ?? "";
 				const age = ago(c.since);
@@ -149,7 +154,7 @@ function ClaimList({ rows, selectedId, onSelect, onOpen }) {
 					className: "oss-row",
 					role: "option",
 					"aria-selected": selected,
-					tabIndex: selected || index < 0 && start + i === 0 ? 0 : -1,
+					tabIndex: selected || !selectedVisible && i === 0 ? 0 : -1,
 					style: {
 						position: "absolute",
 						top: (start + i) * 44,
@@ -272,6 +277,15 @@ function Inspector({ id, reloadKey, onBack, onChanged }) {
 	const [loading, setLoading] = useState(true);
 	const [skeleton, setSkeleton] = useState(false);
 	const [running, setRunning] = useState(null);
+	const sectionRef = useRef(null);
+	const alive = useRef(true);
+	useEffect(() => {
+		sectionRef.current?.querySelector("button")?.focus();
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, [id]);
 	const [copied, setCopied] = useState(false);
 	const [note, setNote] = useState(null);
 	const runningRef = useRef(running);
@@ -314,12 +328,25 @@ function Inspector({ id, reloadKey, onBack, onChanged }) {
 		setRunning({ before: checks[0]?.check_id ?? null });
 		try {
 			const got = await recheck(apiRef.current, id);
-			if (got.job_id) setRunning({
+			if (!got.job_id) {
+				setRunning(null);
+				await read();
+				return;
+			}
+			setRunning({
 				before: checks[0]?.check_id ?? null,
 				job: got.job_id
 			});
-			else setRunning(null);
-			await read();
+			for (let i = 0; i < 30; i++) {
+				await new Promise((r) => setTimeout(r, 2e3));
+				if (!alive.current) return;
+				await read();
+				if (!runningRef.current) return;
+			}
+			if (alive.current && runningRef.current) {
+				setRunning(null);
+				setNote("The re-check is still running; refresh to see it.");
+			}
 		} catch (e) {
 			setRunning(null);
 			setNote(reason(e).text);
@@ -339,6 +366,7 @@ function Inspector({ id, reloadKey, onBack, onChanged }) {
 		className: "oss-inspector",
 		"data-ossuary": "inspector",
 		"aria-label": "Evidence",
+		ref: sectionRef,
 		children: [
 			/* @__PURE__ */ jsxs("div", {
 				className: "oss-ihead",
