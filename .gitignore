@@ -5,6 +5,7 @@ out/
 *.mov
 *.m4a
 *.db
+data/config.json
 .env
 proposals/
 judging/
