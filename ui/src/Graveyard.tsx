@@ -17,9 +17,16 @@ function settled(r: GraveRow, node?: string): string {
   if (r.state === 'SUPERSEDED' && r.replaced_by) return `→ ${r.replaced_by.predicate} ${r.replaced_by.object}${c ? ` · ${c}` : ''}`
   if (r.state === 'GONE') return `anchor missing${c ? ` at ${c}` : ''}`
   if (r.state === 'REFUTED') return `${node ? `failed ${node}` : 'test failed'}${c ? ` · ${c}` : ''}`
+  if (r.state === 'CONTRADICTED') return `disagrees with a live claim${c ? ` · ${c}` : ''}`
   if (r.state === 'STALE') return `drifted${c ? ` at ${c}` : ''}`
   if (r.state === 'UNVERIFIABLE') return `cannot be resolved${c ? ` at ${c}` : ''}`
   return c
+}
+
+function flatIds(groups: { rows: GraveRow[] }[]): [string, number][] {
+  const out: [string, number][] = []
+  for (const g of groups) for (const r of g.rows) out.push([r.claim_id, out.length])
+  return out
 }
 
 // Custom because the SDK has no launcher button: it draws only when the host provides `useChatLauncher`. The hook is
@@ -111,6 +118,7 @@ export default function Graveyard() {
   }, [rows])
 
   const current = rows.find((r) => r.claim_id === selected) ?? rows[0] ?? null
+  const pos = useMemo(() => new Map(flatIds(groups)), [groups])
   const launcher = typeof sdk.useChatLauncher === 'function'
 
   return (
@@ -124,7 +132,7 @@ export default function Graveyard() {
       </div>
       {failed ? <Banner onRetry={() => void load()}>{BANNER}</Banner> : null}
       {!loaded && !rows.length ? (
-        <div aria-label="Loading">
+        <div role="status" aria-label="Loading">
           <Skeleton className="oss-skel" />
           <Skeleton className="oss-skel" />
           <Skeleton className="oss-skel" />
@@ -158,16 +166,27 @@ export default function Graveyard() {
               <ul className="oss-ul" role="listbox" aria-label={g.month}>
                 {g.rows.map((r) => {
                   const on = current?.claim_id === r.claim_id
+                  const i = pos.get(r.claim_id) ?? 0
                   return (
                     <li
                       key={r.claim_id}
+                      id={`grave-${r.claim_id}`}
                       className="oss-grave"
                       role="option"
                       aria-selected={on}
-                      tabIndex={0}
+                      aria-setsize={rows.length}
+                      aria-posinset={i + 1}
+                      tabIndex={on ? 0 : -1}
                       onClick={() => setSelected(r.claim_id)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), setSelected(r.claim_id))
+                        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault()
+                          const ids = [...pos.keys()]
+                          const j = e.key === 'ArrowDown' ? Math.min(ids.length - 1, i + 1) : Math.max(0, i - 1)
+                          setSelected(ids[j])
+                          document.getElementById(`grave-${ids[j]}`)?.focus()
+                        }
                       }}
                     >
                       <Chip state={r.state} />

@@ -1,5 +1,5 @@
 # MCP server: requirements
-Status: implemented in `mcp/`, with tests. The registration and chat acceptance items are not run, because the manifest (prompt 5) does not exist yet.
+Status: implemented in `mcp/`, with tests. The manifest (prompt 5) exists at `app.json`; registration is covered by `scripts/verify_mcp_registration.py`, and the chat acceptance items are not run from this repo.
 
 The server is the only place an agent meets the product. It carries no logic worth hiding: it parses JSON-RPC, validates arguments, calls one engine function and serialises the result. A tool that derived a state, computed a hash of its own, or asked a model anything would fail this spec even with green tests.
 

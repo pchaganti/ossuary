@@ -99,9 +99,15 @@ function settled(r, node) {
 	if (r.state === "SUPERSEDED" && r.replaced_by) return `→ ${r.replaced_by.predicate} ${r.replaced_by.object}${c ? ` · ${c}` : ""}`;
 	if (r.state === "GONE") return `anchor missing${c ? ` at ${c}` : ""}`;
 	if (r.state === "REFUTED") return `${node ? `failed ${node}` : "test failed"}${c ? ` · ${c}` : ""}`;
+	if (r.state === "CONTRADICTED") return `disagrees with a live claim${c ? ` · ${c}` : ""}`;
 	if (r.state === "STALE") return `drifted${c ? ` at ${c}` : ""}`;
 	if (r.state === "UNVERIFIABLE") return `cannot be resolved${c ? ` at ${c}` : ""}`;
 	return c;
+}
+function flatIds(groups) {
+	const out = [];
+	for (const g of groups) for (const r of g.rows) out.push([r.claim_id, out.length]);
+	return out;
 }
 function AuditButton({ row }) {
 	const { openChat } = sdk.useChatLauncher();
@@ -175,6 +181,7 @@ function Graveyard() {
 		return out;
 	}, [rows]);
 	const current = rows.find((r) => r.claim_id === selected) ?? rows[0] ?? null;
+	const pos = useMemo(() => new Map(flatIds(groups)), [groups]);
 	const launcher = typeof sdk.useChatLauncher === "function";
 	return /* @__PURE__ */ jsxs("div", {
 		className: rootClass,
@@ -208,6 +215,7 @@ function Graveyard() {
 				children: BANNER
 			}) : null,
 			!loaded && !rows.length ? /* @__PURE__ */ jsxs("div", {
+				role: "status",
 				"aria-label": "Loading",
 				children: [
 					/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" }),
@@ -251,14 +259,25 @@ function Graveyard() {
 						"aria-label": g.month,
 						children: g.rows.map((r) => {
 							const on = current?.claim_id === r.claim_id;
+							const i = pos.get(r.claim_id) ?? 0;
 							return /* @__PURE__ */ jsxs("li", {
+								id: `grave-${r.claim_id}`,
 								className: "oss-grave",
 								role: "option",
 								"aria-selected": on,
-								tabIndex: 0,
+								"aria-setsize": rows.length,
+								"aria-posinset": i + 1,
+								tabIndex: on ? 0 : -1,
 								onClick: () => setSelected(r.claim_id),
 								onKeyDown: (e) => {
 									if (e.key === "Enter" || e.key === " ") e.preventDefault(), setSelected(r.claim_id);
+									else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+										e.preventDefault();
+										const ids = [...pos.keys()];
+										const j = e.key === "ArrowDown" ? Math.min(ids.length - 1, i + 1) : Math.max(0, i - 1);
+										setSelected(ids[j]);
+										document.getElementById(`grave-${ids[j]}`)?.focus();
+									}
 								},
 								children: [/* @__PURE__ */ jsx(Chip, { state: r.state }), /* @__PURE__ */ jsxs("div", {
 									className: "oss-text",

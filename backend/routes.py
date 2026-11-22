@@ -121,7 +121,7 @@ def _error(deps, status: int, message: str, **extra):
     return deps.respond({"error": message, "at": _now(), **extra}, status)
 
 
-def _claim_view(conn, claim, docket) -> dict:
+def _claim_view(claim, docket) -> dict:
     return {"claim_id": claim.claim_id, "recorded_text": claim.claim_text, "subject": claim.subject,
             "predicate": claim.predicate, "object": claim.object, "state": docket.state if docket else None,
             "since": docket.since if docket else None, "check_id": docket.check_id if docket else None,
@@ -227,7 +227,7 @@ def make_claims(deps):
                 anchors = trace_store.get_anchors(conn, claim.claim_id)
                 if scopes and not recall.scope_passes(list(claim.scope_paths) + _anchor_paths(anchors), scopes):
                     continue
-                view = _claim_view(conn, claim, docket)
+                view = _claim_view(claim, docket)
                 view["paths"] = sorted(set(_anchor_paths(anchors)))
                 out.append(view)
             return deps.respond({"claims": out[:limit], "total": len(out)}, 200)
@@ -254,7 +254,7 @@ def make_claim(deps):
             speaking = next((k for k in checks if docket and k.check_id == docket.check_id), None)
             detail = _detail(speaking)
             drift = [f.to_json() for f in detail.findings if f.verdict is validity.Verdict.DRIFT] if detail else []
-            view = _claim_view(conn, rec, docket)
+            view = _claim_view(rec, docket)
             view.update({
                 "anchors": [vars(a) for a in trace_store.get_anchors(conn, cid)],
                 "checks": [{"check_id": k.check_id, "checked_at": k.checked_at, "head_at_check": k.head_at_check,

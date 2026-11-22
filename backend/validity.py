@@ -15,7 +15,7 @@ Spec: .kiro/specs/validity-engine/. Standard library only.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import NamedTuple, Protocol
 
@@ -130,7 +130,7 @@ class TestRun:
     excerpt: str
 
     def to_json(self):
-        d = {k: getattr(self, k) for k in self.__slots__ if k != "__test__"}
+        d = {k: getattr(self, k) for k in self.__slots__}
         d["argv"] = list(self.argv)
         return d
 

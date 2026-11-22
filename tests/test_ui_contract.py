@@ -152,6 +152,14 @@ def test_recheck_job_id_sits_in_the_same_inline_box_as_the_button():
     assert "disabled={running !== null}" in box
 
 
+def test_graveyard_contradicted_rows_carry_a_sentence_and_the_list_is_a_true_listbox():
+    g = (SRC / "Graveyard.tsx").read_text()
+    assert "disagrees with a live claim" in g
+    assert 'tabIndex={on ? 0 : -1}' in g and "'ArrowDown'" in g and "'ArrowUp'" in g
+    assert 'aria-setsize={rows.length}' in g and 'aria-posinset={i + 1}' in g
+    assert 'role="status" aria-label="Loading"' in g
+
+
 def test_graveyard_reads_the_failing_test_from_the_claim_route_and_keeps_a_fallback():
     g = (SRC / "Graveyard.tsx").read_text()
     assert "getClaim(apiRef.current, r.claim_id)" in g and "failingTest(d)" in g
