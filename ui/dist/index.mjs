@@ -6,6 +6,7 @@ import { jsx, jsxs } from "react/jsx-runtime";
 // src/copy.ts
 var BANNER = "Cannot reach the Ossuary routes. Last known states are shown with their timestamps.";
 var EMPTY_GRAVEYARD = "Nothing has died here yet.";
+var API = "/api/apps/ossuary";
 var AUDIT_PROMPT = (claim) => `Use recall_claims for ${claim} and show me the docket state before we rely on it.`;
 // src/states.ts
 var STATES = [
@@ -28,7 +29,7 @@ var NEEDS_REVIEW = [
 var isState = (s) => typeof s === "string" && STATES.includes(s);
 // src/api.ts
 var qs = (o) => Object.entries(o).filter(([, v]) => v !== void 0 && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
-var countReview = async (api) => (await api.get(`/claims?${qs({
+var countReview = async (api) => (await api.get(`${API}/claims?${qs({
 	state: NEEDS_REVIEW.join(","),
 	limit: 1
 })}`)).total;
@@ -36,10 +37,10 @@ function failingTest(d) {
 	const checks = [...d.checks].sort((a, b) => b.check_id.localeCompare(a.check_id));
 	return (checks.find((c) => c.check_id === d.check_id) ?? checks[0])?.detail?.findings.find((f) => f.verdict === "REFUTED" && f.test_node)?.test_node ?? null;
 }
-var getClaim = (api, id) => api.get(`/claims/${encodeURIComponent(id)}`);
-var getObituary = (api) => api.get(`/obituary`);
-var getGraveyard = (api) => api.get(`/graveyard`);
-var startSweep = (api) => api.post(`/sweep`, {});
+var getClaim = (api, id) => api.get(`${API}/claims/${encodeURIComponent(id)}`);
+var getObituary = (api) => api.get(`${API}/obituary`);
+var getGraveyard = (api) => api.get(`${API}/graveyard`);
+var startSweep = (api) => api.post(`${API}/sweep`, {});
 function reason(e) {
 	const err = e;
 	let text = err?.message ?? "request failed";
