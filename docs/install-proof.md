@@ -1,6 +1,6 @@
 # Install proof
 
-One page a judge can read without running anything. It is filled on December 2 from a clean macOS account, and every block is pasted output rather than a summary.
+One page a judge can read without running anything. It is filled from a clean macOS account any time before December 2, and every block is pasted output rather than a summary.
 
 ## The claim
 
