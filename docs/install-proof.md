@@ -71,4 +71,4 @@ Record the approval mode and whether `tool_input.path` was present. The November
 
 ## What this page does not prove
 
-It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The Stop continuation, the nightly sweep and the hosted URL are separate checks. A pathless edit is a Stop refusal, not a PreToolUse block. A missing row above is left missing rather than filled from memory.
+It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is a Stop refusal, not a PreToolUse block. A missing row above is left missing rather than filled from memory.
