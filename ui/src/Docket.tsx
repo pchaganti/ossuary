@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppApi, useAppInfo } from '@kirocrew/app-sdk'
-import { Badge, Btn, EmptyState, PageHeader, SegmentedControl, Skeleton } from '@kirocrew/app-sdk/ui'
-import { countReview, hostStatus, listClaims, pendingFilter, type ClaimRow } from './api'
+import { Badge, Btn, PageHeader, SegmentedControl, Skeleton } from '@kirocrew/app-sdk/ui'
+import { countReview, hostStatus, indexRepo, listClaims, pendingFilter, type ClaimRow } from './api'
 import { ClaimList } from './ClaimList'
 import { Inspector } from './Inspector'
 import { Banner, Styles, useRootClass } from './Surface'
-import { BANNER, EMPTY_DOCKET, FILTERS, YOLO_LABEL, YOLO_TIP } from './copy'
+import {
+  BANNER,
+  EMPTY_DOCKET,
+  FILTERS,
+  INDEX_DONE,
+  INDEX_EMPTY,
+  INDEX_FAILED,
+  INDEX_REPO,
+  INDEXING,
+  YOLO_LABEL,
+  YOLO_TIP,
+} from './copy'
 import { needsReview } from './states'
 
 type Filter = keyof typeof FILTERS
@@ -36,6 +47,8 @@ export default function Docket() {
   const [yolo, setYolo] = useState(false)
   const [scope, setScope] = useState<string | null>(null)
   const [announce, setAnnounce] = useState('')
+  const [indexing, setIndexing] = useState(false)
+  const [note, setNote] = useState('')
   const scopeRef = useRef<string | null>(null)
   const seen = useRef(new Map<string, string>())
   const started = useRef(false)
@@ -53,12 +66,29 @@ export default function Docket() {
       setReview(n)
       setFailed(false)
       setReloadKey((k) => k + 1)
+      return rows
     } catch {
       setFailed(true) // the last known claims stay on screen
+      return null
     } finally {
       setLoaded(true)
     }
   }, [])
+
+  // An empty ledger on the first open is indexed right here, so the Docket has content before anyone has asked an
+  // agent for anything. It runs once per mount and only without a file filter; the button is the retry.
+  const index = useCallback(async () => {
+    setIndexing(true)
+    try {
+      const r = await indexRepo(apiRef.current)
+      setNote(r.recorded ? INDEX_DONE(r.files, r.recorded) : INDEX_EMPTY)
+    } catch {
+      setNote(INDEX_FAILED)
+    } finally {
+      setIndexing(false)
+    }
+    await load(scopeRef.current)
+  }, [load])
 
   // Read on mount, and again whenever the tab turns visible: there is no job-completion event in 0.13.0 and
   // no timer here. The pending filter from the file menu is read once, before the first list read, and kept
@@ -79,9 +109,10 @@ export default function Docket() {
       }
       scopeRef.current = path
       setScope(path)
-      await load(path)
+      const rows = await load(path)
+      if (!rows?.length && !path) await index()
     })()
-  }, [active, load])
+  }, [active, load, index])
 
   // The badge: one read of the host's /api/status on mount. Any error or absent field draws nothing.
   useEffect(() => {
@@ -128,6 +159,11 @@ export default function Docket() {
               <Btn onClick={clearScope}>Show all</Btn>
             </div>
           ) : null}
+          {note ? (
+            <div className="oss-filterline">
+              <span className="oss-meta">{note}</span>
+            </div>
+          ) : null}
           {failed ? <Banner onRetry={() => void load(scopeRef.current)}>{BANNER}</Banner> : null}
           {!loaded && !claims.length ? (
             <div aria-label="Loading">
@@ -136,7 +172,10 @@ export default function Docket() {
               <Skeleton className="oss-skel" />
             </div>
           ) : loaded && !failed && !claims.length ? (
-            <EmptyState icon={null} title={EMPTY_DOCKET} />
+            <div className="oss-bar">
+              <span className="oss-grow oss-meta">{EMPTY_DOCKET}</span>
+              <Btn onClick={() => void index()} disabled={indexing}>{indexing ? INDEXING : INDEX_REPO}</Btn>
+            </div>
           ) : (
             <ClaimList rows={rows} selectedId={selected} onSelect={setSelected} onOpen={setOpen} />
           )}

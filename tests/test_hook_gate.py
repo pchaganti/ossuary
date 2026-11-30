@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import recall, trace_store, validity
+from backend import indexer, recall, trace_store, validity
 from tests import repo_builder as rb
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -198,6 +198,39 @@ def test_stop_at_a_new_head_counts_only_drift_since_this_sessions_last_refusal(a
     h.repo.commit({"other/n.txt": "n\n"}, "unrelated")
     assert run(root, "stop", stop_event())[1] == ""       # P did not change after the refused HEAD
     assert json.loads(run(root, "stop", stop_event("dashboard:new"))[1])["decision"] == "block"
+
+
+def test_stop_on_an_empty_ledger_writes_nothing(app):
+    """Seeding the index belongs to the panel; a turn never spends its ten seconds reading a repository."""
+    h, root, _, _ = app
+    code, out, err = run(root, "stop", stop_event())
+    assert (code, out, err) == (0, "", "")
+    conn = trace_store.open_store(root / "data")
+    try:
+        assert conn.execute("SELECT count(*) FROM claims").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_a_commit_is_rechecked_and_the_index_follows_it_without_a_refusal(app):
+    """An observation is kept current by the hook itself; it is never a reason to refuse the turn."""
+    h, root, _, _ = app
+    conn = trace_store.open_store(root / "data")
+    try:
+        indexer.index_repo(conn, str(h.repo.path), os.path.realpath(str(h.repo.path)))
+    finally:
+        conn.close()
+    h.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift")
+    code, out, err = run(root, "stop", stop_event("dashboard:second"))
+    assert code == 0 and out == ""
+    assert "re-checked" in err and "refreshed 1" in err
+    conn = trace_store.open_store(root / "data")
+    try:
+        states = sorted(r[0] for r in conn.execute(
+            "SELECT d.state FROM claims c JOIN dockets d ON d.claim_id = c.claim_id WHERE c.subject = 'cited'"))
+        assert states == ["SUPERSEDED", "VALID"]
+    finally:
+        conn.close()
 
 
 def test_stop_without_a_session_key_or_head_does_not_refuse(app):

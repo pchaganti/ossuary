@@ -4,27 +4,31 @@
 
 <img src="assets/icon.png" alt="Ossuary icon" width="128">
 
-A memory ledger for Kiro agents, installed as a Crew app. Every belief is anchored to a commit, a blob and a test, and it is refused when the chain breaks.
+A memory ledger for Kiro agents, installed as a Crew app. It reads the repository itself, anchors every claim to the commit it was true at, and retires it when the tree stops agreeing.
 
 Your Kiro agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Nothing asks it.
 
-Ossuary sits between Kiro's memory and the code. Each recorded belief carries its evidence: the commit it was formed at, the blob hash of the file, the symbol, the test node. Before the belief is served again, the evidence is rechecked. If the file moved, the claim comes back `STALE`, with the commit where the drift started. If a cited test is re-run and now fails, the claim comes back `REFUTED`. If an anchor cannot be resolved, the claim comes back `UNVERIFIABLE`, because a check that launders uncertainty into fact is worse than no check. And there is no code path that returns a belief without its state: the shape of the response is the policy.
+Ossuary asks it, twice, without being asked. On enable it indexes the repository: one claim per definition, anchored on the file's blob and the symbol's span, so the Docket has content before any agent has said anything. After every turn the `Stop` hook re-checks the claims the new commit touched, retires the ones that moved, and writes down what is there now. That is the observation layer, and it is labelled as such (`author_agent = index`): it never gates an edit and never crowds a recall answer, because an observation is not a belief.
 
-## The demo, in sixty seconds
+Beliefs are the smaller, harder set, and what the five tools are for. Each recorded belief carries its evidence: the commit it was formed at, the blob hash of the file, the symbol, the test node. Before the belief is served again, the evidence is rechecked. If the file moved, the claim comes back `STALE`, with the commit where the drift started. If a cited test is re-run and now fails, the claim comes back `REFUTED`. If an anchor cannot be resolved, the claim comes back `UNVERIFIABLE`, because a check that launders uncertainty into fact is worse than no check. And there is no code path that returns a belief without its state: the shape of the response is the policy.
 
-1. The Kiro agent records a belief about a file. Ossuary stores the commit, the blob, the symbol span and the test node, and checks it once at write.
-2. Someone edits the file without recalling first. The write gate blocks, naming the path and the commit the belief was last checked against.
-3. The Kiro agent recalls the same belief. It arrives `STALE`, with the first change and the reason, before any edit lands.
+## The demo, in ninety seconds
 
-Then open the third screen, the Graveyard: everything that died overnight, each with the commit that killed it.
+1. Open the Docket panel. On a fresh install it fills itself; from then on it is already full: every definition in the repository, each pinned to the commit it was read at. Nobody asked for this and no agent wrote it down.
+2. Ask the agent to make an ordinary change and commit it. Ossuary's `Stop` hook re-reads the definitions the commit touched.
+3. Look again. The definition's old row is `SUPERSEDED`, a new row holds what the file says now, and the Graveyard lists the retired claim with the commit that retired it and the claim that replaced it.
 
-A recorded session of those three steps, with the Docket beside the chat, renders offline at [`replay/index.html`](replay/index.html).
+No terminal, no tool call, nothing to remember to run. The `Index repository` button exists for the retry, not for the demo.
+
+A recorded session of the older flow (an agent-recorded belief, a blocked edit, a `STALE` recall) renders offline at [`replay/index.html`](replay/index.html). It still runs; the video no longer needs it.
 
 ## What it does
 
+- **An index that runs itself.** `backend/indexer.py` reads every tracked file in Python, JavaScript/TypeScript and Go, finds each definition the validity engine can locate again, and claims it: `<symbol> lives in <path>:<start>-<end>`, anchored on the file blob and the symbol span. Idempotent, capped at 1000 files and 4000 definitions per run (with a wall-clock budget for a large tree), skipped for names that appear twice in the repository (a claim about a name that names two things is about neither), and a class with methods is represented by its methods: its span contains theirs, so claiming both would report one edit twice. A top-level definition is also cited to a test when exactly one test calls it, so the Inspector can name that test beside the span.
+- **A Stop hook that keeps it true.** After each turn it takes the files the new commit changed (one `git diff` against the oldest check) and re-checks the claims anchored in them, supersedes a `STALE` index claim with what is there now, and leaves a definition it can no longer locate `UNVERIFIABLE` rather than inventing a replacement. It is bounded by a wall clock and by the hook's own 10 second timeout.
 - **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`.
 - **Eight states**: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `QUARANTINED`.
-- **A gate before the edit, with a Stop backstop.** A `PreToolUse` hook blocks a write to a path with a claim anchored to it when no fresh recall covers it and the host supplies the path, and prints the path and the commit. A path with no claim passes: there is nothing to recall. On 0.13.0, dashboard edit tools can omit the path (#32830); the `Stop` hook then refuses the turn. The hook is a nudge with teeth, not the boundary; the envelope, the response shape from the paragraphs above, is the boundary.
+- **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path that an agent-recorded claim anchors when no fresh recall covers it and the host supplies the path, and prints the path and the commit. A path with no belief on it passes, and an index claim never covers one: there is nothing to recall about an observation the ledger keeps current by itself. On 0.13.0, dashboard edit tools can omit the path (#32830); the `Stop` hook then refuses the turn. The hook is a nudge with teeth, not the boundary; the envelope, the response shape from the paragraphs above, is the boundary.
 - **A nightly sweep.** A scheduled script, with no model in it, revalidates every live claim at 02:00 and writes an obituary of what died overnight. The Auditor agent reviews what it could not settle, when you ask.
 
 ## Quick start
@@ -43,7 +47,7 @@ Run `kirocrew --version` before installing. 0.13.0 is the floor, and the install
 
 2. **Enable** it while the gateway is running, from the dashboard's App Store or with `kirocrew app enable`, and confirm the trust dialog. Third-party apps ship disabled. A bare CLI enable with no gateway records the app as enabled but skips `setup.onEnable`, and boot does not replay it, so it is not the install path. Enabling registers the five MCP tools and both hooks. Open a new chat after enabling; 0.13.0 does not deliver an MCP server change to chats that are already open (#38582).
 
-3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; the tools report that no repository is configured until it is.
+3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; the tools report that no repository is configured until it is, and the Docket indexes on its first empty open once it is set.
 
 Verify the install and the tools in one command:
 
@@ -52,7 +56,14 @@ python3 scripts/doctor.py
 <paste the tools/list output or scripts/verify_mcp_registration.py output, December 2>
 ```
 
-Then the three things worth doing first:
+Then the two things worth doing first:
+
+```text
+open the Docket tab                        -> the repository, indexed, with no prompt
+tell the agent to change something and commit   -> the row is retired on the next look
+```
+
+And, for the belief layer:
 
 ```text
 record a claim about a file
@@ -93,6 +104,10 @@ The longer write-up is `<link, December 3>`.
 - The gate runs on the Gateway's permission path. On 0.13.0 the Hooks-page hook still blocked a write under YOLO and on a slot that read `trust: true`, so auto-approve does not make it advisory. A call run by another harness outside the Gateway is outside this gate; the Docket reports YOLO from `/api/status`, and per-session trust is not exposed to an app.
 - The gate covers the edit tools only when the permission event carries `tool_input.path`. On 0.13.0, dashboard `str_replace` and `fs_write` can omit it (#32830); those writes are caught by Stop at the end of the turn, not before. A write through a shell redirect is also caught at the end.
 - A cited test is evidence at the recorded commit. A later failure in code the claim never anchored is not detected until a deep re-check.
+- Ossuary checks commits, not the working tree. An edit nobody committed moves no HEAD, so nothing is re-checked until it does.
+- The index is an observation layer, not the agent's memory. It says where a definition is and what its bytes are; it does not say what the definition means, and a definition it can no longer locate reads `UNVERIFIABLE` rather than `GONE`, because the locator does not guess which it is.
+- A citation says a test calls the name, not that the test covers the behaviour: the engine checks that the test selector still resolves, so the anchor is evidence of a link, not of a passing assertion. The index cites only a top-level definition that exactly one test calls, leaves methods uncited (a bare `exit(` would match `sys.exit(`), and drops a test that defines its own function of that name. On Click at `948d7a7` that is 8 citations in 825 definitions; the rest are span claims with no test.
+- The index is capped per run (1000 files, 4000 definitions) and stops at a wall-clock deadline. A large repository is indexed over several runs, each of which records only what it reached; a press of `Index repository` continues where the last one stopped.
 - One repository per install.
 - The floor is Kiro Crew `0.13.0`, the first stable of the 0.13 line, published November 19. `useChatLauncher` comes from the 0.13.0 SDK; the Graveyard button hides when it is absent, and nothing above the floor is assumed.
 - Validity is computed at read. There is no push that makes a served claim fresher, which is why the sweep is a convenience rather than the guarantee.

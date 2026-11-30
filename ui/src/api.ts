@@ -24,6 +24,7 @@ export interface ClaimRow {
   written_at: string
   scope_paths: string[]
   supersedes: string | null
+  author_agent: string
   paths: string[]
 }
 export interface ClaimsResponse {
@@ -125,6 +126,16 @@ export function failingTest(d: ClaimDetail): string | null {
 export const getClaim = (api: AppApi, id: string) => api.get<ClaimDetail>(`${API}/claims/${encodeURIComponent(id)}`)
 export const recheck = (api: AppApi, id: string) =>
   api.post<{ job_id?: string; state?: string }>(`${API}/recheck`, { claim_id: id })
+// The index run behind the Docket's own button and its first-empty-open: what the repository asserts about itself.
+export interface IndexResult {
+  head: string
+  files: number
+  recorded: number
+  existing: number
+  ambiguous: number
+  contained: number
+}
+export const indexRepo = (api: AppApi) => api.post<IndexResult>(`${API}/index`, {})
 export const getObituary = (api: AppApi) => api.get<DeathRow[]>(`${API}/obituary`)
 export const getGraveyard = (api: AppApi) => api.get<{ claims: GraveRow[] }>(`${API}/graveyard`)
 export const startSweep = (api: AppApi) => api.post<{ started: boolean; job_id: string }>(`${API}/sweep`, {})

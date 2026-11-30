@@ -705,6 +705,60 @@ def _locate_brace(lines, language, symbol):
     return Reason.CAP_EXCEEDED
 
 
+# Discovery: the names `locate` can resolve in a file, in source order. Used by the index, so an index claim
+# can only be made about a definition the validity engine can find again later.
+_PY_DEF = _re.compile(r"^(?:async[ \t]+)?(def|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)")
+_PY_METHOD = _re.compile(r"^[ \t]+(?:async[ \t]+)?def[ \t]+([A-Za-z_][A-Za-z0-9_]*)")
+_JS_DEF = _re.compile(r"^[ \t]*(?:export[ \t]+)?(?:default[ \t]+)?(?:async[ \t]+)?"
+                      r"(?:function[ \t]*\*?|const|let|var|class)[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)")
+_GO_DEF = _re.compile(r"^[ \t]*(?:func|const)[ \t]+([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def discover_symbols(source, path: str) -> list[str]:
+    """Pure: the definition names in `source`, deduplicated, in the order they appear.
+
+    Python yields top-level defs and classes plus one level of methods (`Class.method`), which is exactly the
+    dotted form `_locate_python` resolves. Brace languages yield the top-level declarations the brace locator
+    accepts. Every name is confirmed through `locate`, so nothing is returned that cannot be anchored.
+    """
+    language = language_of(path)
+    if language is None:
+        return []
+    lines = _lines(source)
+    found: list[str] = []
+    if language == "python":
+        for i, line in enumerate(lines):
+            m = _PY_DEF.match(line)
+            if m is None:
+                continue
+            kind, name = m.group(1), m.group(2)
+            found.append(name)
+            if kind != "class":
+                continue
+            end = _py_block(lines, i)
+            if isinstance(end, Reason):
+                continue
+            header = _header_end(lines, i)
+            base = _body_indent(lines, header, end)
+            if base is None:
+                continue
+            for j in range(header, end):
+                m2 = _PY_METHOD.match(lines[j])
+                if m2 is not None and _indent(lines[j]) == base:
+                    found.append(f"{name}.{m2.group(1)}")
+    else:
+        pattern = _GO_DEF if language == "go" else _JS_DEF
+        found = [m.group(1) for line in lines if (m := pattern.match(line))]
+    names, seen = [], set()
+    for name in found:
+        if name in seen:
+            continue
+        seen.add(name)
+        if isinstance(locate(source, language, name), Located):
+            names.append(name)
+    return names
+
+
 def locate(source, language: str | None, symbol: str):
     """Pure: Located(start, end, sha) with 1-based inclusive lines, or a Reason. No parser, no model."""
     if language is None:

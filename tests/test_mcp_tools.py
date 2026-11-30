@@ -2,6 +2,7 @@
 No network, no model. Repositories come from tests/repo_builder.py."""
 import io
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -193,6 +194,18 @@ def test_supersede_repairs_a_docket_that_disagrees_with_the_link(env):
 
 
 # ---- get_obligations ---------------------------------------------------------------
+
+def test_obligations_never_include_an_index_claim(env):
+    """An observation the index keeps current is not a question for a person, even when it is stale."""
+    from backend import indexer
+    repo_id = os.path.realpath(str(env.repo.path))
+    indexer.index_repo(env.ctx.conn(), str(env.repo.path), repo_id)
+    env.repo.commit({P: rb.PY_BODY.format(n=77)}, "cited changes")
+    assert indexer.revalidate(env.ctx.conn(), str(env.repo.path), repo_id) == 2
+    assert ts.get_docket(env.ctx.conn(), env.ctx.conn().execute(
+        "SELECT claim_id FROM claims WHERE subject = 'cited'").fetchone()[0]).state == "STALE"
+    assert ok(env, "get_obligations") == []
+
 def test_obligations_exclude_valid_quarantined_superseded_and_order_by_projection_then_id(env):
     files = {"src/a.py": "A = 1\n", "src/b.py": "B = 1\n", "src/d.py": "D = 1\n", "src/e.py": "E = 1\n",
              "tests/test_f.py": "def test_f():\n    assert False\n"}

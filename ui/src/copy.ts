@@ -1,7 +1,13 @@
 // Every user-facing string that is a sentence, in one place. Each comes from docs/ui-spec.md or names a real
 // state; nothing here is placeholder text.
 export const BANNER = 'Cannot reach the Ossuary routes. Last known states are shown with their timestamps.'
-export const EMPTY_DOCKET = 'No claims for this repository yet. Ask an agent to record one, or run record_claim.'
+export const EMPTY_DOCKET = 'No claims yet. Ossuary reads this repository and writes down every definition it finds.'
+export const INDEX_REPO = 'Index repository'
+export const INDEXING = 'Indexing…'
+export const INDEX_DONE = (files: number, recorded: number) =>
+  `Indexed ${recorded} ${recorded === 1 ? 'definition' : 'definitions'} in ${files} ${files === 1 ? 'file' : 'files'}.`
+export const INDEX_EMPTY = 'Nothing to index here. Every definition already has a claim, or none is in a language Ossuary reads.'
+export const INDEX_FAILED = 'Could not read the repository. Set repoPath in the Ossuary settings, then try again.'
 export const EMPTY_GRAVEYARD = 'Nothing has died here yet.'
 export const YOLO_LABEL = 'Auto-approve on'
 export const YOLO_TIP = 'Auto-approve is on; the Hooks-page recall gate still runs.'

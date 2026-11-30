@@ -33,15 +33,52 @@ def env(tmp_path):
 
 # ---- registration shape --------------------------------------------------------
 
-def test_register_routes_returns_the_eleven_routes_with_relative_paths(env):
+def test_register_routes_returns_the_twelve_routes_with_relative_paths(env):
     repo, data = env
     table = routes.register_routes(make_ctx(data))
     assert [(r.method, r.path) for r in table] == [
         ("POST", "/recall-ticket"), ("GET", "/claims"), ("GET", "/claims/{claim_id}"), ("GET", "/graveyard"),
-        ("POST", "/recheck"), ("POST", "/sweep"), ("POST", "/claims-for"), ("POST", "/lesson"),
-        ("GET", "/pending-filter"), ("POST", "/obituary"), ("GET", "/obituary")]
+        ("POST", "/recheck"), ("POST", "/sweep"), ("POST", "/claims-for"), ("POST", "/index"),
+        ("POST", "/lesson"), ("GET", "/pending-filter"), ("POST", "/obituary"), ("GET", "/obituary")]
     import inspect
     assert all(inspect.iscoroutinefunction(r.handler) for r in table)
+
+
+# ---- the index: the Docket's own button, and the recovery path when enable ran first ------
+
+def test_claims_are_listed_by_the_latest_change_not_by_claim_id(env):
+    """The Docket shows what just moved. On a store with an index, ordering by claim id would hide the retired row."""
+    repo, data = env
+    older = record(data, repo, "A.old", "one", [blob("src/payments/service.py")])
+    record(data, repo, "B.new", "one", [blob("src/other.py")])
+    repo.commit({"src/payments/service.py": "def resolve():\n    return 'v2'\n"})
+    conn = ts.open_store(data)
+    try:
+        v.check_claim(conn, repo.path, older)      # the older claim is the one whose docket moves
+    finally:
+        conn.close()
+    listed = call(make_ctx(data), "GET", "/claims", Request(query=[("limit", "10")]))
+    assert [c["subject"] for c in listed.body["claims"]][:2] == ["A.old", "B.new"]
+
+
+def test_post_index_fills_the_ledger_from_the_repository_and_a_second_call_adds_nothing(tmp_path):
+    repo = GitRepo(tmp_path / "repo")
+    repo.commit({"src/p.py": "def cited():\n    return 1\n\ndef neighbour():\n    return 2\n"})
+    data = world(tmp_path, repo)
+    ctx = make_ctx(data)
+    first = call(ctx, "POST", "/index", Request({}))
+    assert first.status == 200 and first.body["recorded"] == 2 and first.body["files"] == 1
+    second = call(ctx, "POST", "/index", Request({}))
+    assert second.status == 200 and second.body["recorded"] == 0
+    listed = call(ctx, "GET", "/claims", Request())
+    assert listed.body["total"] == 2
+
+
+def test_post_index_without_a_repository_answers_409(tmp_path):
+    data = world(tmp_path, GitRepo(tmp_path / "repo"))
+    (data / "config.json").write_text(json.dumps({}))
+    r = call(make_ctx(data), "POST", "/index", Request({}))
+    assert r.status == 409 and "no repository is configured" in r.body["error"]
 
 
 # ---- 1, 6: recall-ticket and its refusal path ----------------------------------
@@ -465,7 +502,7 @@ def test_the_hook_modules_import_under_the_gateway_interpreter(tmp_path):
             "from backend import routes; print(sys.version.split()[0], len(routes.register_routes(object())))\n")
     out = subprocess.run([str(GATEWAY_PY), "-I", "-c", code, str(ROOT)], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.split() == ["3.12.16", "11"]
+    assert out.stdout.split() == ["3.12.16", "12"]
 
 
 # ---- B1: the shared read connection --------------------------------------------

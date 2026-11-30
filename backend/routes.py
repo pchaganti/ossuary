@@ -18,6 +18,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import obituary, recall, sweep, trace_store, validity
+from . import indexer, obituary, recall, sweep, trace_store, validity
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ JOB_KIND = "revalidate"
 PENDING_FILE = "pending-filter.json"
 GRAVEYARD_EXCLUDED = ("VALID", "QUARANTINED")
 MAX_CLAIMS = 200
+INDEX_BUDGET_S = 20.0
 
 
 @dataclass(frozen=True)
@@ -126,7 +128,7 @@ def _claim_view(claim, docket) -> dict:
             "predicate": claim.predicate, "object": claim.object, "state": docket.state if docket else None,
             "since": docket.since if docket else None, "check_id": docket.check_id if docket else None,
             "commit_sha": claim.commit_sha, "written_at": claim.written_at, "scope_paths": list(claim.scope_paths),
-            "supersedes": claim.supersedes}
+            "supersedes": claim.supersedes, "author_agent": claim.author_agent}
 
 
 def _anchor_paths(anchors) -> list:
@@ -197,7 +199,10 @@ def _split(values) -> list:
 # The two read-model listings. They are the only whole-table readers outside `rebuild_dockets` and
 # `verify_integrity` (trace-store R14.3, exception dated November 22): a listing is a full read by nature,
 # neither runs on a recall or validation hot path, and `/claims` is page-capped at `MAX_CLAIMS`.
-_CLAIMS_SCAN = "SELECT claim_id FROM claims ORDER BY claim_id DESC"
+# Most recently changed first. With an index in the store the panel would otherwise show the 200 newest claim ids,
+# which after a refresh is the 200 last-indexed definitions and not the rows that just moved.
+_CLAIMS_SCAN = ("SELECT c.claim_id FROM claims c LEFT JOIN dockets d ON d.claim_id = c.claim_id "
+                "ORDER BY COALESCE(d.since, c.written_at) DESC, c.claim_id DESC")
 _DOCKETS_SCAN = "SELECT claim_id, state FROM dockets ORDER BY claim_id DESC"
 
 
@@ -447,6 +452,36 @@ def make_claims_for(deps):
     return claims_for
 
 
+def make_index(deps):
+    """Index the repository on demand: the Docket's own button, and the recovery path when enable ran before
+    repoPath was set. Idempotent, so calling it twice costs one scan and writes no second claim."""
+    async def index_now(request, ctx):
+        try:
+            data_dir = _data_dir(ctx)
+            if data_dir is None:
+                return _no_data_dir(deps)
+            repo = str(_repo(ctx))
+
+            def run():
+                conn = trace_store.open_store(data_dir)
+                try:
+                    # A request may wait a few seconds; it may not wait for a monorepo. What is not reached now
+                    # is reached by the next press, because the index only ever adds what is missing.
+                    return indexer.index_repo(conn, repo, os.path.realpath(repo),
+                                              deadline=time.monotonic() + INDEX_BUDGET_S)
+                finally:
+                    conn.close()
+            return deps.respond(await asyncio.to_thread(run), 200)
+        except trace_store.RepoNotConfigured as exc:
+            return _error(deps, 409, f"no repository is configured: {exc}")
+        except trace_store.TraceStoreError as exc:
+            return _error(deps, 409, f"the index could not read the repository: {exc}")
+        except Exception as exc:
+            log.exception("ossuary: POST index failed")
+            return _error(deps, 500, f"{type(exc).__name__}: {exc}")
+    return index_now
+
+
 def make_pending_filter(deps):
     async def pending_filter(request, ctx):
         try:
@@ -572,6 +607,7 @@ def register_routes(ctx, *, respond=None) -> list:
         Route("POST", "/recheck", make_recheck(deps)),
         Route("POST", "/sweep", make_sweep(deps)),
         Route("POST", "/claims-for", make_claims_for(deps)),
+        Route("POST", "/index", make_index(deps)),
         Route("POST", "/lesson", make_lesson(deps)),
         Route("GET", "/pending-filter", make_pending_filter(deps)),
         Route("POST", "/obituary", make_obituary_write(deps)),

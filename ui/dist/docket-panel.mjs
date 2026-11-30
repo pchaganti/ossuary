@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppApi, useAppInfo, useTheme } from "@kirocrew/app-sdk";
-import { Badge, Btn, EmptyState, PageHeader, SegmentedControl, Skeleton } from "@kirocrew/app-sdk/ui";
+import { Badge, Btn, PageHeader, SegmentedControl, Skeleton } from "@kirocrew/app-sdk/ui";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 // src/copy.ts
 var BANNER = "Cannot reach the Ossuary routes. Last known states are shown with their timestamps.";
-var EMPTY_DOCKET = "No claims for this repository yet. Ask an agent to record one, or run record_claim.";
+var EMPTY_DOCKET = "No claims yet. Ossuary reads this repository and writes down every definition it finds.";
+var INDEX_REPO = "Index repository";
+var INDEXING = "Indexing…";
+var INDEX_DONE = (files, recorded) => `Indexed ${recorded} ${recorded === 1 ? "definition" : "definitions"} in ${files} ${files === 1 ? "file" : "files"}.`;
+var INDEX_EMPTY = "Nothing to index here. Every definition already has a claim, or none is in a language Ossuary reads.";
+var INDEX_FAILED = "Could not read the repository. Set repoPath in the Ossuary settings, then try again.";
 var YOLO_LABEL = "Auto-approve on";
 var YOLO_TIP = "Auto-approve is on; the Hooks-page recall gate still runs.";
 var NEVER_CHECKED = (sha) => `Recorded at ${sha}, no check yet. The next read checks it.`;
@@ -46,6 +51,7 @@ var countReview = async (api) => (await api.get(`${API}/claims?${qs({
 })}`)).total;
 var getClaim = (api, id) => api.get(`${API}/claims/${encodeURIComponent(id)}`);
 var recheck = (api, id) => api.post(`${API}/recheck`, { claim_id: id });
+var indexRepo = (api) => api.post(`${API}/index`, {});
 var pendingFilter = (api) => api.get(`${API}/pending-filter`);
 var hostStatus = (api) => api.get("/api/status");
 function reason(e) {
@@ -666,6 +672,8 @@ function Docket() {
 	const [yolo, setYolo] = useState(false);
 	const [scope, setScope] = useState(null);
 	const [announce, setAnnounce] = useState("");
+	const [indexing, setIndexing] = useState(false);
+	const [note, setNote] = useState("");
 	const scopeRef = useRef(null);
 	const seen = useRef(/* @__PURE__ */ new Map());
 	const started = useRef(false);
@@ -681,12 +689,26 @@ function Docket() {
 			setReview(n);
 			setFailed(false);
 			setReloadKey((k) => k + 1);
+			return rows;
 		} catch {
 			setFailed(true);
+			return null;
 		} finally {
 			setLoaded(true);
 		}
 	}, []);
+	const index = useCallback(async () => {
+		setIndexing(true);
+		try {
+			const r = await indexRepo(apiRef.current);
+			setNote(r.recorded ? INDEX_DONE(r.files, r.recorded) : INDEX_EMPTY);
+		} catch {
+			setNote(INDEX_FAILED);
+		} finally {
+			setIndexing(false);
+		}
+		await load(scopeRef.current);
+	}, [load]);
 	useEffect(() => {
 		if (!active) return;
 		if (started.current) {
@@ -703,9 +725,13 @@ function Docket() {
 			}
 			scopeRef.current = path;
 			setScope(path);
-			await load(path);
+			if (!(await load(path))?.length && !path) await index();
 		})();
-	}, [active, load]);
+	}, [
+		active,
+		load,
+		index
+	]);
 	useEffect(() => {
 		if (statusRead.current) return;
 		statusRead.current = true;
@@ -775,6 +801,13 @@ function Docket() {
 						children: "Show all"
 					})]
 				}) : null,
+				note ? /* @__PURE__ */ jsx("div", {
+					className: "oss-filterline",
+					children: /* @__PURE__ */ jsx("span", {
+						className: "oss-meta",
+						children: note
+					})
+				}) : null,
 				failed ? /* @__PURE__ */ jsx(Banner, {
 					onRetry: () => void load(scopeRef.current),
 					children: BANNER
@@ -786,9 +819,16 @@ function Docket() {
 						/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" }),
 						/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" })
 					]
-				}) : loaded && !failed && !claims.length ? /* @__PURE__ */ jsx(EmptyState, {
-					icon: null,
-					title: EMPTY_DOCKET
+				}) : loaded && !failed && !claims.length ? /* @__PURE__ */ jsxs("div", {
+					className: "oss-bar",
+					children: [/* @__PURE__ */ jsx("span", {
+						className: "oss-grow oss-meta",
+						children: EMPTY_DOCKET
+					}), /* @__PURE__ */ jsx(Btn, {
+						onClick: () => void index(),
+						disabled: indexing,
+						children: indexing ? INDEXING : INDEX_REPO
+					})]
 				}) : /* @__PURE__ */ jsx(ClaimList, {
 					rows,
 					selectedId: selected,

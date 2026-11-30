@@ -3,13 +3,15 @@
 
   ossuary_hook.py pre-tool-use   PreToolUse: block a write to a claimed path that has no fresh recall ticket
   (a path with no claim anchored to it passes: there is nothing to recall)
-  ossuary_hook.py stop           Stop: ask for one more turn when an anchored path drifted and no claim was recorded
+  ossuary_hook.py stop           Stop: re-check what the new HEAD touched, let the index follow it, then ask for
+  one more turn when a belief an agent recorded drifted and nothing answered it
 
 Both the Hooks-page store (installed by scripts/register_hooks.py) and the repo's recall-gate.json call this file.
 Every path is resolved from __file__, because the gateway runs hooks from its own working directory with an
-allowlisted environment. The store is read with a read-only SQLite connection: a hook subprocess holds no app
-token, so the in-gateway recall-ticket route is not reachable from here. Nothing is written except
-<app root>/data/stop-refusal.json. No traceback reaches stderr.
+allowlisted environment. PreToolUse reads the store with a read-only SQLite connection: a hook subprocess holds
+no app token, so the in-gateway recall-ticket route is not reachable from here. Stop needs the write lock: it is
+what records the check that makes a stale row visible without anyone calling a tool, so it opens the store for
+writing (WAL, short busy timeout) and gives itself a wall-clock budget. No traceback reaches stderr.
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -25,6 +28,9 @@ DATA_DIR = APP_ROOT / "data"
 STORE = DATA_DIR / "ledger" / "ossuary.db"
 STOP_FILE = DATA_DIR / "stop-refusal.json"
 TIMEOUT_S = 3
+# The installed hook timeout is 10s. Re-checking stops before this so the refusal always gets out; the claim
+# cap in backend/indexer.py bounds the check that runs before the budget is consulted.
+WORK_BUDGET_S = 8.0
 BLOCK, ALLOW = 2, 0
 # The write tools, by every name they arrive under. The Hooks-page matcher is fnmatch, so the stored row matches
 # `*` and this set decides; the live dashboard write arrived as "Write File".
@@ -164,11 +170,17 @@ def baseline(conn, session_key: str, entries: dict) -> str | None:
 
 def drifted_paths(conn, repo: str, head: str, since: str | None) -> list:
     """Anchored files whose blob at HEAD differs from the recorded blob and that changed after `since`, among claims
-    that are not QUARANTINED or SUPERSEDED, with no claim recorded at HEAD anchoring the same file."""
+    that are not QUARANTINED or SUPERSEDED, with no claim recorded at HEAD anchoring the same file.
+
+    Index claims are left out: they are observations the index keeps current itself (backend/indexer.py), and
+    asking an agent to answer for one would be a refusal with nothing behind it."""
+    from backend import indexer
+
     rows = conn.execute(
         "SELECT a.path, a.blob_sha, c.commit_sha FROM anchors a JOIN claims c ON c.claim_id = a.claim_id "
         "LEFT JOIN dockets d ON d.claim_id = a.claim_id WHERE a.kind = 'path_blob' "
-        "AND COALESCE(d.state, '') NOT IN ('QUARANTINED', 'SUPERSEDED') ORDER BY a.path").fetchall()
+        "AND c.author_agent != ? AND COALESCE(d.state, '') NOT IN ('QUARANTINED', 'SUPERSEDED') "
+        "ORDER BY a.path", (indexer.AUTHOR,)).fetchall()
     fresh = {r["path"] for r in rows if r["commit_sha"] == head}
     changed = None
     if since and since != head:
@@ -190,6 +202,23 @@ def drifted_paths(conn, repo: str, head: str, since: str | None) -> list:
     return out
 
 
+def maintain(conn, repo: str, deadline: float) -> None:
+    """After a turn: re-check what the new HEAD touched and refresh the index claims that moved.
+
+    Best effort by construction. A hook that cannot keep the Docket current must still be able to refuse a
+    turn, so every failure is a line on stderr and the caller carries on. Seeding the index is the panel's job
+    (`POST /index`), not this hook's: a turn must not spend its ten seconds reading a repository for the first time.
+    """
+    from backend import indexer
+    try:
+        repo_id = os.path.realpath(repo)
+        counts = indexer.maintain(conn, repo, repo_id=repo_id, deadline=deadline)
+        if counts["checked"] or counts["refreshed"]:
+            note(f"re-checked {counts['checked']}, refreshed {counts['refreshed']}")
+    except Exception as exc:
+        note(f"index update skipped: {type(exc).__name__}: {str(exc)[:200]}")
+
+
 def stop(event: dict) -> int:
     if event.get("hook_event_name") != "Stop":
         return ALLOW
@@ -209,9 +238,15 @@ def stop(event: dict) -> int:
     entries = load_refusals()
     if key in entries:
         return ALLOW
+    deadline = time.monotonic() + WORK_BUDGET_S
     try:
-        with read_only_store() as conn:
+        from backend import trace_store
+        conn = trace_store.open_store(DATA_DIR, busy_timeout_ms=2000)
+        try:
+            maintain(conn, repo, deadline)
             paths = drifted_paths(conn, repo, head, baseline(conn, session_key, entries))
+        finally:
+            conn.close()
     except Exception as exc:
         note(f"Stop check failed: {type(exc).__name__}: {str(exc)[:200]}")
         return ALLOW

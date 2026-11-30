@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-from backend import recall, trace_store, validity
+from backend import indexer, recall, trace_store, validity
 
 from . import schemas
 
@@ -224,6 +224,8 @@ def get_obligations(ctx: Context, a: dict):
     out = []
     for docket in rows:
         claim = trace_store.get_claim(conn, docket.claim_id)
+        if claim is None or claim.author_agent == indexer.AUTHOR:
+            continue  # an observation the index keeps current is never a person's obligation
         anchors = trace_store.get_anchors(conn, docket.claim_id)
         if scope:
             touched = [a_.path or a_.test_node.partition("::")[0] for a_ in anchors if a_.path or a_.test_node]

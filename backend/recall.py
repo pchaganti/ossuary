@@ -15,6 +15,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from . import trace_store
+from .indexer import AUTHOR as INDEX_AUTHOR
 
 MAX_TERMS = 8
 MAX_SCOPE_PATHS = 20
@@ -127,9 +128,10 @@ def _rq1(n_terms: int, scoped: bool) -> str:
         scope = (" AND EXISTS (SELECT 1 FROM json_each(c.scope_paths) j, json_each(:scopes) s WHERE j.value = s.value "
                  "OR substr(j.value, 1, length(s.value) + 1) = s.value || '/' "
                  "OR substr(s.value, 1, length(j.value) + 1) = j.value || '/')")
+    # An index claim is an observation about the tree, not something an agent believed; recall serves beliefs.
     return ("SELECT c.claim_id, c.subject, c.predicate, c.object, c.scope_paths, c.written_at, c.supersedes, d.state "
             "FROM claims c LEFT JOIN dockets d ON d.claim_id = c.claim_id "
-            f"WHERE c.repo_id = :r AND ({' OR '.join(per_term)}){scope}")
+            f"WHERE c.repo_id = :r AND c.author_agent != :author_not AND ({' OR '.join(per_term)}){scope}")
 
 
 RQ2 = "SELECT claim_id, kind, path, symbol, test_node FROM anchors WHERE claim_id IN ({marks}) ORDER BY claim_id, anchor_id"
@@ -179,7 +181,7 @@ def match(conn, repo_id: str, term_list, scope=()) -> list:
     here so the caller can count them; they are never candidates."""
     if not term_list:
         raise InvalidQuery("query has no search term")
-    params = {"r": repo_id, **{f"t{i}": t for i, t in enumerate(term_list)}}
+    params = {"r": repo_id, "author_not": INDEX_AUTHOR, **{f"t{i}": t for i, t in enumerate(term_list)}}
     if scope:
         params["scopes"] = json.dumps(list(scope))
     rows = conn.execute(_rq1(len(term_list), bool(scope)), params).fetchall()
@@ -189,8 +191,8 @@ def match(conn, repo_id: str, term_list, scope=()) -> list:
 def reference_match(conn, repo_id: str, term_list, scope=()) -> list:
     """The same matching, done in Python over every claim of the repository. Tests compare it to match() (RP1)."""
     rows = conn.execute("SELECT c.claim_id, c.subject, c.predicate, c.object, c.scope_paths, c.written_at, c.supersedes, "
-                        "d.state FROM claims c LEFT JOIN dockets d ON d.claim_id = c.claim_id WHERE c.repo_id = ?",
-                        (repo_id,)).fetchall()
+                        "d.state FROM claims c LEFT JOIN dockets d ON d.claim_id = c.claim_id "
+                        "WHERE c.repo_id = ? AND c.author_agent != ?", (repo_id, INDEX_AUTHOR)).fetchall()
     out = []
     for view in _views(conn, rows):
         s = score(term_list, view)
@@ -772,8 +774,15 @@ def gate_decision(conn, repo, path, head) -> GateDecision:
 
 
 def path_is_covered(conn, repo_id, path) -> bool:
-    """True when a claim that is not QUARANTINED anchors a path_blob or symbol_span at `path`."""
+    """True when a belief that is not QUARANTINED anchors a path_blob or symbol_span at `path`.
+
+    Index claims are observations the index keeps current by itself; refusing an edit over one would be
+    friction with nothing behind it, so only claims an agent recorded can cover a path for the gate.
+    """
     for cid in trace_store.claims_anchored_at(conn, repo_id, path):
+        claim = trace_store.get_claim(conn, cid)
+        if claim is None or claim.author_agent == INDEX_AUTHOR:
+            continue
         d = trace_store.get_docket(conn, cid)
         if d is not None and d.state != "QUARANTINED":
             return True
