@@ -35,15 +35,18 @@ A recorded session of the older flow (an agent-recorded belief, a blocked edit, 
 
 Prerequisites: `git`, `python3` for the lifecycle scripts and doctor, and Kiro Crew 0.13.0. The Crew app runs on the gateway interpreter; it creates no app venv and installs no pip package at enable. `node` is needed only to build the UI.
 
-Run `kirocrew --version` before installing. 0.13.0 is the floor, and the install command below was recorded on `<version, December 1>`.
+Run `kirocrew --version` before installing. 0.13.0 is the floor; the commands below were checked against 0.13.1.
 
 1. **Install** the app:
 
    ```bash
-   <install command, verified December 1>
+   kirocrew app install https://github.com/pchaganti/ossuary.git   # from the public repo
+   kirocrew app install .                                          # or this working tree, uncommitted changes included
    ```
 
-   Install from the public git URL. On 0.13.0 a local-folder install skips `setup.onInstall` (#10599); the committed `ui/dist/` bundles are the fallback.
+   The local form takes the directory as it is on disk, uncommitted changes included, which is what you want
+   while iterating and not what a judge should get. On 0.13.0 a local-folder install skips `setup.onInstall`
+   (#10599); the committed `ui/dist/` bundles are the fallback, and they are what the demo runs.
 
 2. **Enable** it while the gateway is running, from the dashboard's App Store or with `kirocrew app enable`, and confirm the trust dialog. Third-party apps ship disabled. A bare CLI enable with no gateway records the app as enabled but skips `setup.onEnable`, and boot does not replay it, so it is not the install path. Enabling registers the five MCP tools and both hooks. Open a new chat after enabling; 0.13.0 does not deliver an MCP server change to chats that are already open (#38582).
 

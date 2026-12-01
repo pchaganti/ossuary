@@ -173,14 +173,17 @@ def drifted_paths(conn, repo: str, head: str, since: str | None) -> list:
     that are not QUARANTINED or SUPERSEDED, with no claim recorded at HEAD anchoring the same file.
 
     Index claims are left out: they are observations the index keeps current itself (backend/indexer.py), and
-    asking an agent to answer for one would be a refusal with nothing behind it."""
+    asking an agent to answer for one would be a refusal with nothing behind it. Other repositories are left out
+    too: the store can hold more than one, and a path is not unique across them. Without that filter a claim on
+    `tests/test_service.py` in a repository that once used this same directory refused a turn in a repository
+    that has no such file, which is a block with nothing behind it as well."""
     from backend import indexer
 
     rows = conn.execute(
         "SELECT a.path, a.blob_sha, c.commit_sha FROM anchors a JOIN claims c ON c.claim_id = a.claim_id "
-        "LEFT JOIN dockets d ON d.claim_id = a.claim_id WHERE a.kind = 'path_blob' "
+        "LEFT JOIN dockets d ON d.claim_id = a.claim_id WHERE a.kind = 'path_blob' AND c.repo_id = ? "
         "AND c.author_agent != ? AND COALESCE(d.state, '') NOT IN ('QUARANTINED', 'SUPERSEDED') "
-        "ORDER BY a.path", (indexer.AUTHOR,)).fetchall()
+        "ORDER BY a.path", (os.path.realpath(repo), indexer.AUTHOR)).fetchall()
     fresh = {r["path"] for r in rows if r["commit_sha"] == head}
     changed = None
     if since and since != head:

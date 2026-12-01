@@ -20,6 +20,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from _interpreter import ensure  # noqa: E402
+
+ensure()   # the gateway's python3 can be 3.9 and the backend needs 3.11; re-exec before importing it
 
 from backend import indexer, trace_store  # noqa: E402
 

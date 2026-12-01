@@ -200,6 +200,24 @@ def test_stop_at_a_new_head_counts_only_drift_since_this_sessions_last_refusal(a
     assert json.loads(run(root, "stop", stop_event("dashboard:new"))[1])["decision"] == "block"
 
 
+def test_a_claim_from_another_repository_in_the_same_store_cannot_refuse_this_turn(app, tmp_path):
+    """A store can hold two repositories, and a path is not unique across them.
+
+    This is not hypothetical: a fixture repository once lived at the same directory as a click checkout, so its
+    claim on `tests/test_service.py` refused a Stop in a repository that has no such file, on a turn where nothing
+    had changed. The drift scan is scoped by repo_id for that reason.
+    """
+    h, root, _, conn = app
+    other = rb.linear(tmp_path / "other")
+    record(other, conn)          # a belief about a different repository, anchored at the same relative path
+    code, out, err = run(root, "stop", stop_event())
+    assert (code, out, err) == (0, "", ""), "a claim about another repository must not refuse this turn"
+    # ... and this repository's own beliefs still refuse, so the scope did not simply disable the hook
+    record(h, conn)
+    h.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift here")
+    assert json.loads(run(root, "stop", stop_event("dashboard:scoped"))[1])["decision"] == "block"
+
+
 def test_stop_on_an_empty_ledger_writes_nothing(app):
     """Seeding the index belongs to the panel; a turn never spends its ten seconds reading a repository."""
     h, root, _, _ = app
@@ -301,14 +319,21 @@ PROOF = textwrap.dedent("""
 
 
 @pytest.mark.skipif(not HOST_PY.exists(), reason="KiroCrew 0.13.0 bundled Python 3.12 is not installed")
-def test_store_level_a_write_blocks_and_a_read_passes_and_a_pipe_matcher_fires_nothing(app, tmp_path):
+def test_store_level_a_write_blocks_and_a_read_passes_and_a_matcher_that_misses_fires_nothing(app, tmp_path):
+    """The entry's matcher decides whether it runs at all; the tool names are then decided in code.
+
+    0.13.0 read `write|fs_write|str_replace` as one fnmatch literal, so this used to double as proof that a pipe
+    is not alternation. 0.14.0 reads it as three patterns, which is a host change, not a product one: the shipped
+    entry keeps matcher `*`, so what is asserted here is the part that has to hold on either version, a matcher
+    that does not cover the tool fires nothing.
+    """
     h, root, _, conn = app
     record(h, conn)
     crew = tmp_path / "crew"
     handler = root / ".kiro" / "hooks" / "ossuary_hook.py"
     entries = [{**e, "command": e["command"].replace(str(HANDLER), str(handler))} for e in register_hooks.hook_entries()]
-    pipe = {**entries[0], "id": "pipe-literal", "matcher": "write|fs_write|str_replace"}
-    register_hooks.upsert_hooks(crew / "hooks.json", [*entries, pipe])
+    other = {**entries[0], "id": "other-matcher", "matcher": "str_replace"}
+    register_hooks.upsert_hooks(crew / "hooks.json", [*entries, other])
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}
     env["KIROCREW_HOME"] = str(crew)
     p = subprocess.run([str(HOST_PY), "-c", PROOF, str(crew), str(h.repo.path / P)], capture_output=True, text=True,
@@ -317,7 +342,7 @@ def test_store_level_a_write_blocks_and_a_read_passes_and_a_pipe_matcher_fires_n
     got = json.loads(p.stdout.strip().splitlines()[-1])
     print("\nstore-level fire:", json.dumps(got))
     write = {r["id"]: r for r in got["Write File"]}
-    assert set(write) == {"ossuary-recall-gate"}, "the pipe matcher is an fnmatch literal and must not fire"
+    assert set(write) == {"ossuary-recall-gate"}, "an entry whose matcher misses the tool must not fire"
     assert write["ossuary-recall-gate"]["blocked"] and write["ossuary-recall-gate"]["exit"] == 2
     assert write["ossuary-recall-gate"]["stderr"].startswith(f"BLOCKED: no recall for {P} at ")
     assert [(r["id"], r["exit"], r["blocked"]) for r in got["Read File"]] == [("ossuary-recall-gate", 0, False)]

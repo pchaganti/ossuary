@@ -24,6 +24,13 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _interpreter import ensure  # noqa: E402
+
+# Before anything reads sys.executable: a hook command recorded under 3.9.6 would be inert, because the handler
+# imports the backend, which needs 3.11.
+ensure()
+
 APP_ROOT = Path(__file__).resolve().parent.parent
 HANDLER = APP_ROOT / ".kiro" / "hooks" / "ossuary_hook.py"
 MCP_KEY = "ossuary:ossuary"
