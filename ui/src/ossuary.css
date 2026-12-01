@@ -313,6 +313,11 @@
 .oss-absent {
   color: var(--oss-dim);
 }
+.oss-anchor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
 .oss-actions {
   display: flex;
   flex-wrap: wrap;

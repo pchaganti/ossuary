@@ -136,13 +136,16 @@ def test_pending_filter_is_read_once_and_the_badge_only_on_a_true_flag():
     assert "s?.yolo === true" in d and ".catch(() => setYolo(false))" in d
 
 
-def test_inspector_lists_all_five_anchor_kinds_with_one_mark_each():
+def test_inspector_names_the_recorded_anchor_kinds_in_words():
+    """The row was four marks that only meant something on hover (docs/ui-spec.md section 4, November 30)."""
     i = (SRC / "Inspector.tsx").read_text()
     assert "const KINDS = ['path_blob', 'symbol_span', 'test_node', 'config_key', 'external'] as const" in i
-    assert "KINDS.map(" in i
-    for glyph in ("✓", "✗", "–", "·"):
-        assert f"'{glyph}'" in i, glyph
-    assert "schema-only in v1" in i and "not recorded" in i
+    assert "const SCHEMA_ONLY = ['config_key', 'external']" in i and "KINDS.map(" in i
+    for word in ("'resolves'", "'moved, deciding'", "'moved'", "'not recorded'"):
+        assert word in i, word
+    assert "if (words === null) return null" in i          # the two schema-only kinds are not drawn
+    for glyph in ("✓", "✗"):
+        assert f"'{glyph}'" not in i, f"the {glyph} mark is words now"
 
 
 def test_recheck_job_id_sits_in_the_same_inline_box_as_the_button():

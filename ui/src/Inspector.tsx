@@ -12,26 +12,26 @@ const MISSING = ['FILE_ABSENT', 'RECORDED_OBJECT_MISSING', 'SYMBOL_NOT_FOUND', '
 const SCHEMA_ONLY = ['config_key', 'external']
 // The five anchor kinds, in the order of docs/ui-spec.md section 4. Each is listed with one mark.
 const KINDS = ['path_blob', 'symbol_span', 'test_node', 'config_key', 'external'] as const
-const RANK = ['✗', '–', '✓', '·', '']
+const WORST = ['moved, deciding', 'moved', 'unchecked', 'resolves']
 
-// One mark per anchor (docs/ui-spec.md section 4). The words are what a screen reader gets.
-function mark(a: AnchorRow, f: Finding | undefined, decisive: Set<string | null>): [string, string] {
-  if (SCHEMA_ONLY.includes(a.kind)) return ['·', 'schema-only in v1']
-  if (!f) return ['', 'not checked']
-  if (NEUTRAL.includes(f.verdict)) return ['✓', 'resolves and matches']
-  if (f.verdict === 'CONTEXT') return ['–', 'moved, context only']
-  return decisive.has(a.anchor_id) ? ['✗', 'moved or failing, deciding the state'] : ['–', 'moved, context only']
+// One word per anchor (docs/ui-spec.md section 4). This row used to be four marks that meant nothing without a
+// hover title; the words are the titles, on the screen.
+function mark(a: AnchorRow, f: Finding | undefined, decisive: Set<string | null>): string {
+  if (!f) return 'unchecked'
+  if (NEUTRAL.includes(f.verdict)) return 'resolves'
+  if (f.verdict === 'CONTEXT') return 'moved'
+  return decisive.has(a.anchor_id) ? 'moved, deciding' : 'moved'
 }
 
-// One mark for a kind. A claim can hold several anchors of one kind, and the worst mark speaks. A kind the claim
-// does not record has no mark and says so; the two schema-only kinds read `·` whether recorded or not.
-function kindMark(kind: string, anchors: AnchorRow[], findings: Finding[], decisive: Set<string | null>): [string, string] {
-  if (SCHEMA_ONLY.includes(kind)) return ['·', 'schema-only in v1']
+// One word for a kind, the worst speaking. A claim can hold several anchors of one kind. The two schema-only kinds
+// are not drawn: they are never recorded in v1, so drawing them put two constant labels on every claim.
+function kindMark(kind: string, anchors: AnchorRow[], findings: Finding[], decisive: Set<string | null>): string | null {
+  if (SCHEMA_ONLY.includes(kind)) return null
   const own = anchors.filter((a) => a.kind === kind)
-  if (!own.length) return ['', 'not recorded']
+  if (!own.length) return 'not recorded'
   return own
     .map((a) => mark(a, findings.find((f) => f.anchor_id === a.anchor_id), decisive))
-    .sort((x, y) => RANK.indexOf(x[0]) - RANK.indexOf(y[0]))[0]
+    .sort((x, y) => WORST.indexOf(x) - WORST.indexOf(y))[0]
 }
 
 // What a check changed, in one phrase. A record-time check reads "anchors resolved", never "test passed":
@@ -212,10 +212,11 @@ export function Inspector({
             <div className="oss-label">Anchors</div>
             <div className="oss-anchors">
               {KINDS.map((kind) => {
-                const [glyph, words] = kindMark(kind, data.anchors, findings, decisive)
+                const words = kindMark(kind, data.anchors, findings, decisive)
+                if (words === null) return null
                 return (
-                  <span className={`oss-mono${words === 'not recorded' ? ' oss-absent' : ''}`} key={kind}>
-                    {kind} <span aria-label={words} title={words}>{glyph}</span>
+                  <span className={`oss-anchor${words === 'not recorded' ? ' oss-absent' : ''}`} key={kind}>
+                    <span className="oss-mono">{kind}</span> {words}
                   </span>
                 )
               })}
@@ -230,8 +231,8 @@ export function Inspector({
               {running?.job ? <span className="oss-mono" title="job id">{running.job}</span> : null}
             </span>
             <Btn onClick={() => void copy()}>{copied ? 'Copied' : 'Copy evidence'}</Btn>
-            {/* No Ossuary route returns a repository URL, so there is nothing to open. Reported, not built. */}
-            <Btn disabled title="No Ossuary route returns a repository URL.">Open at commit</Btn>
+            {/* No Ossuary route returns a repository URL, so there is nothing to open, and a control that can never
+                work is not drawn (docs/ui-spec.md section 4). The gap stays reported in the journal. */}
           </div>
           {note ? <div className="oss-meta" role="status">{note}</div> : null}
         </>
