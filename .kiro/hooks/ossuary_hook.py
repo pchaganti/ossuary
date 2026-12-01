@@ -127,7 +127,10 @@ def pre_tool_use(event: dict) -> int:
             return ALLOW  # a file outside the configured repository is not this gate's to judge
         with read_only_store() as conn:
             if not recall.path_is_covered(conn, os.path.realpath(repo), rel):
-                note(f"{rel} has no claim anchored to it; nothing to recall")
+                # The common case, so it says nothing: most writes touch a file no belief anchors, and a line per
+                # write is noise in the gateway log and, where a host shows hook output, in the turn itself. The
+                # notes below are for the two states a reader would want to know about, an unset repo and a tool
+                # that carried no path; this one is simply an allow.
                 return ALLOW
             decision = recall.gate_decision(conn, repo, rel, head)
         if decision.allow:

@@ -107,12 +107,12 @@ def test_every_write_title_is_gated(app, tool):
     assert run(root, "pre-tool-use", write_event(P, tool))[0] == 2
 
 
-def test_a_write_to_a_path_with_no_claim_passes(app):
+def test_a_write_to_a_path_with_no_claim_passes_silently(app):
+    """The common case must not write to stderr: one line per unclaimed write is noise, and on a host that shows
+    hook output it puts the app's name in a turn that has nothing to do with it."""
     h, root, _, conn = app
     record(h, conn)
-    code, out, err = run(root, "pre-tool-use", write_event("new/file.py"))
-    assert code == 0 and out == ""
-    assert "no claim anchored to it" in err
+    assert run(root, "pre-tool-use", write_event("new/file.py")) == (0, "", "")
 
 
 @pytest.mark.parametrize("tool", ["Read File", "read", "fs_read", "execute_bash", "@ossuary:ossuary/recall_claims"])
