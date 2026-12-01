@@ -350,6 +350,23 @@ def test_store_level_a_write_blocks_and_a_read_passes_and_a_matcher_that_misses_
 
 
 # ---- the doctor ----------------------------------------------------------------------------------
+def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_path):
+    """The doctor is run from a source tree but inspects the app the gateway registered.
+
+    printed as the repository the app audits: a clean report about the wrong app.
+    """
+    crew = tmp_path / "crew"
+    app = crew / "apps" / "ossuary"
+    (app / "data").mkdir(parents=True)
+    (app / "app.json").write_text(json.dumps({"name": "ossuary"}))
+    (app / "data" / "config.json").write_text(json.dumps({"repoPath": "/tmp/installed-repo"}))
+    env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=env, timeout=120)
+    assert "/tmp/installed-repo" in p.stdout, p.stdout[-1500:]
+    assert f"the installed app at {app}" in p.stdout
+
+
 def test_doctor_names_the_missing_server_and_the_repair_and_exits_1(tmp_path):
     env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(tmp_path / "crew"))
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,

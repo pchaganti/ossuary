@@ -114,7 +114,24 @@ def gate() -> None:
         bad(f"hook handler exited {out.returncode} on an empty event, not 2")
 
 
+def data_dir(m: dict | None) -> tuple[Path, str]:
+    """(the data directory the app that is registered reads, which copy that is).
+
+    The hooks and the MCP entry this check inspects belong to the installed copy under `~/.kiro/crew/apps/<name>`;
+    the doctor is usually run from a source tree. Reading the source tree's own `data/config.json` reported a
+    app. The installed copy wins whenever it is there; a tree that is not installed reads itself, because that is
+    what an app running where it was built reads."""
+    name = (m or {}).get("name")
+    if name:
+        installed = rh.crew_home() / "apps" / name
+        if (installed / "app.json").is_file():
+            same = installed.resolve() == ROOT.resolve()
+            return installed / "data", "this app" if same else f"the installed app at {installed}"
+    return ROOT / "data", f"this tree at {ROOT}, not an installed app"
+
+
 def cron(m: dict | None) -> None:
+    data, which = data_dir(m)
     for c in (m or {}).get("crons", []):
         file, _, fn = c["script"].partition(":")
         path = ROOT / file
@@ -124,18 +141,18 @@ def cron(m: dict | None) -> None:
             bad(f"cron {c['name']}: {file} does not load: {exc}")
             continue
         if any(isinstance(n, ast.FunctionDef) and n.name == fn for n in tree.body):
-            ok(f"cron {c['name']}: {file} defines {fn}(ctx); it reads {ROOT / 'data' / 'config.json'}")
+            ok(f"cron {c['name']}: {file} defines {fn}(ctx); it reads {data / 'config.json'}")
         else:
             bad(f"cron {c['name']}: {file} has no top-level {fn}")
-    cfg = ROOT / "data" / "config.json"
+    cfg = data / "config.json"
     if cfg.exists():
         try:
             repo = json.loads(cfg.read_text(encoding="utf-8")).get("repoPath")
-            ok(f"repoPath is {repo!r}")
+            ok(f"repoPath is {repo!r}, from {which}: {cfg}")
         except ValueError as exc:
             bad(f"{cfg} does not parse: {exc}")
     else:
-        print(f"note  {cfg} is absent: repoPath is unset, so the gate passes every write until it is set")
+        print(f"note  {cfg} is absent ({which}): repoPath is unset, so the gate passes every write until it is set")
 
 
 def main() -> int:
