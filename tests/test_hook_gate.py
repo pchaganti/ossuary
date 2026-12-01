@@ -251,6 +251,45 @@ def test_a_commit_is_rechecked_and_the_index_follows_it_without_a_refusal(app):
         conn.close()
 
 
+# A body whose span is one line longer than rb.PY_BODY, so the recorded object changes with the edit, not just the
+# span hash: a refresh that did nothing would be indistinguishable on the object alone.
+EDITED = "def cited():\n    x = {n}\n    return x\n\n\ndef neighbour():\n    return 1\n"
+
+
+def test_a_reset_and_one_stop_bring_the_docket_back_to_the_restored_span(app):
+    """The retake path the runbook promises. `POST /index` records nothing on a store that is not empty, so a
+    `git reset --hard` on its own leaves the discarded edit's span on top, still VALID. One turn ends with the
+    `Stop` that re-checks and the index follows it back."""
+    h, root, _, _ = app
+    repo = str(h.repo.path)
+
+    def spans():
+        conn = trace_store.open_store(root / "data")
+        try:
+            return [tuple(r) for r in conn.execute(
+                "SELECT c.object, d.state FROM claims c JOIN dockets d ON d.claim_id = c.claim_id "
+                "WHERE c.subject = 'cited' ORDER BY c.written_at DESC, c.claim_id DESC")]
+        finally:
+            conn.close()
+
+    conn = trace_store.open_store(root / "data")
+    try:
+        indexer.index_repo(conn, repo, os.path.realpath(repo))
+    finally:
+        conn.close()
+    assert spans() == [("src/p.py:1-2", "VALID")]
+
+    h.repo.commit({P: EDITED.format(n=99)}, "the edit")
+    assert run(root, "stop", stop_event("take"))[1] == ""
+    assert spans()[:2] == [("src/p.py:1-3", "VALID"), ("src/p.py:1-2", "SUPERSEDED")]
+
+    h.repo.git("reset", "--hard", "HEAD~1")     # the discarded take, off camera
+    assert spans()[0] == ("src/p.py:1-3", "VALID")  # ... and the store still says the edit is the truth
+    assert run(root, "stop", stop_event("retake"))[1] == ""
+    assert spans()[:3] == [("src/p.py:1-2", "VALID"), ("src/p.py:1-3", "SUPERSEDED"),
+                           ("src/p.py:1-2", "SUPERSEDED")]
+
+
 def test_stop_without_a_session_key_or_head_does_not_refuse(app):
     h, root, data, conn = app
     record(h, conn)
