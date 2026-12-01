@@ -7,7 +7,8 @@ export const INDEXING = 'Indexing…'
 export const INDEX_DONE = (files: number, recorded: number) =>
   `Indexed ${recorded} ${recorded === 1 ? 'definition' : 'definitions'} in ${files} ${files === 1 ? 'file' : 'files'}.`
 export const INDEX_EMPTY = 'Nothing to index here. Every definition already has a claim, or none is in a language Ossuary reads.'
-export const INDEX_FAILED = 'Could not read the repository. Set repoPath in the Ossuary settings, then try again.'
+export const INDEX_FAILED =
+  'Could not read the repository. Set repoPath in data/config.json, then try again.'
 export const EMPTY_GRAVEYARD = 'Nothing has died here yet.'
 export const YOLO_LABEL = 'Auto-approve on'
 export const YOLO_TIP = 'Auto-approve is on; the Hooks-page recall gate still runs.'

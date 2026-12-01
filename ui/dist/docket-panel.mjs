@@ -9,7 +9,7 @@ var INDEX_REPO = "Index repository";
 var INDEXING = "Indexing…";
 var INDEX_DONE = (files, recorded) => `Indexed ${recorded} ${recorded === 1 ? "definition" : "definitions"} in ${files} ${files === 1 ? "file" : "files"}.`;
 var INDEX_EMPTY = "Nothing to index here. Every definition already has a claim, or none is in a language Ossuary reads.";
-var INDEX_FAILED = "Could not read the repository. Set repoPath in the Ossuary settings, then try again.";
+var INDEX_FAILED = "Could not read the repository. Set repoPath in data/config.json, then try again.";
 var YOLO_LABEL = "Auto-approve on";
 var YOLO_TIP = "Auto-approve is on; the Hooks-page recall gate still runs.";
 var NEVER_CHECKED = (sha) => `Recorded at ${sha}, no check yet. The next read checks it.`;

@@ -117,7 +117,7 @@ def pre_tool_use(event: dict) -> int:
 
     repo = repo_path()
     if repo is None:
-        note("no repository configured; set repoPath in the Ossuary settings")
+        note("no repository configured; set repoPath in data/config.json")
         return ALLOW
     head = None
     try:

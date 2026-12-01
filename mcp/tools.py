@@ -246,7 +246,7 @@ def _sentence(exc: Exception) -> str:
     """One plain sentence for the caller. Engine and store errors already say what failed."""
     if isinstance(exc, trace_store.RepoNotConfigured):
         return (f"No repository is configured: the repoPath setting is missing or unusable ({exc}). "
-                "Set repoPath in the Ossuary settings, then call again.")
+                "Set repoPath in data/config.json, then call again.")
     if isinstance(exc, trace_store.StoreBusy):
         return "The store stayed locked for 5 seconds by another writer. Call again."
     text = " ".join(str(exc).split()) or type(exc).__name__
