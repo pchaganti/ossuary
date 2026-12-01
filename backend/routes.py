@@ -288,8 +288,10 @@ def make_claim(deps):
                             "detail": json.loads(k.detail) if k.detail else None} for k in reversed(checks)],
                 "evidence": [vars(e) for e in trace_store.list_evidence(conn, cid)],
                 "drift": drift,
-                "superseded_by": [r["claim_id"] for r in conn.execute(
-                    "SELECT claim_id FROM claims WHERE supersedes = ? ORDER BY claim_id", (cid,))],
+                # The sentence, not the id: the Inspector's one line for a retired row read "Replaced by 01M8QGXW…",
+                # which is a raw key in the frame of a shot about what replaced what.
+                "superseded_by": [{"claim_id": r["claim_id"], "recorded_text": r["claim_text"]} for r in conn.execute(
+                    "SELECT claim_id, claim_text FROM claims WHERE supersedes = ? ORDER BY claim_id", (cid,))],
             })
             return deps.respond(view, 200)
         except Exception as exc:

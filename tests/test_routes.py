@@ -59,6 +59,18 @@ def test_a_retired_row_sits_directly_after_the_claim_that_replaced_it(env):
     assert body["total"] == 5 and len(ids) == 5          # pairing reorders, it does not drop or duplicate a row
 
 
+def test_a_retired_claim_names_its_replacement_in_a_sentence(env):
+    """The Inspector's line for a SUPERSEDED row read "Replaced by 01M8QGXW…", a key rather than the claim it means."""
+    repo, data = env
+    old = record(data, repo, "Payments.provider", "V1", [blob("src/payments/service.py")])
+    new = record(data, repo, "Payments.provider", "V2", [blob("src/payments/service.py")], supersedes=old)
+    ctx = make_ctx(data)
+    detail = call(ctx, "GET", "/claims/{claim_id}", Request(match={"claim_id": old})).body
+    rows = call(ctx, "GET", "/claims", Request(query=[("limit", "5")])).body["claims"]
+    sentence = next(r["recorded_text"] for r in rows if r["claim_id"] == new)
+    assert detail["superseded_by"] == [{"claim_id": new, "recorded_text": sentence}]
+
+
 def test_register_routes_returns_the_twelve_routes_with_relative_paths(env):
     repo, data = env
     table = routes.register_routes(make_ctx(data))

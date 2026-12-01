@@ -78,7 +78,7 @@ export interface ClaimDetail extends ClaimRow {
   anchors: AnchorRow[]
   checks: CheckRow[]
   drift: Finding[]
-  superseded_by: string[]
+  superseded_by: { claim_id: string; recorded_text: string }[]
 }
 
 export interface GraveRow {

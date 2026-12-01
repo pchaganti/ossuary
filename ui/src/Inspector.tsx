@@ -316,8 +316,10 @@ function Band({
       </section>
     )
   }
-  if (data.state === 'SUPERSEDED')
-    return <div className="oss-meta">Replaced by {data.superseded_by.join(', ') || 'a newer claim'}. SUPERSEDED, history only.</div>
+  if (data.state === 'SUPERSEDED') {
+    const by = data.superseded_by.map((s) => s.recorded_text).join('; ')
+    return <div className="oss-meta">Replaced by: {by || 'a newer claim'}. SUPERSEDED, history only.</div>
+  }
   if (data.state === 'CONTRADICTED')
     return <div className="oss-meta">Another claim records a different object for the same subject and predicate. CONTRADICTED, neither is current.</div>
   if (data.state === 'QUARANTINED')
