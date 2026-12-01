@@ -23,10 +23,6 @@ type Filter = keyof typeof FILTERS
 
 const SEGMENTS = (Object.keys(FILTERS) as Filter[]).map((key) => ({ key, label: FILTERS[key] }))
 
-// Newest check first. `since` is the time of the docket's latest check, or of the write when none exists.
-const newest = (a: ClaimRow, b: ClaimRow) =>
-  (b.since ?? b.written_at).localeCompare(a.since ?? a.written_at) || b.claim_id.localeCompare(a.claim_id)
-
 export default function Docket() {
   const api = useAppApi()
   const info = useAppInfo()
@@ -57,7 +53,9 @@ export default function Docket() {
   const load = useCallback(async (path: string | null) => {
     try {
       const [list, n] = await Promise.all([listClaims(apiRef.current, { scope: path ?? undefined }), countReview(apiRef.current)])
-      const rows = [...list.claims].sort(newest)
+      // The route owns the order: newest check first, and a retired row directly after the claim that replaced it.
+      // Sorting here again undid the pairing, which is the one thing the list has to show.
+      const rows = list.claims
       // A state change is announced once, when a read shows a claim in a state it was not in before.
       const changed = rows.filter((c) => seen.current.has(c.claim_id) && seen.current.get(c.claim_id) !== c.state)
       if (changed.length) setAnnounce(changed.map((c) => `${c.state}: ${c.recorded_text}`).join('. '))

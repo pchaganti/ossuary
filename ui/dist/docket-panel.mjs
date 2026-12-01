@@ -653,7 +653,6 @@ var SEGMENTS = Object.keys(FILTERS).map((key) => ({
 	key,
 	label: FILTERS[key]
 }));
-var newest = (a, b) => (b.since ?? b.written_at).localeCompare(a.since ?? a.written_at) || b.claim_id.localeCompare(a.claim_id);
 function Docket() {
 	const api = useAppApi();
 	const info = useAppInfo();
@@ -681,7 +680,7 @@ function Docket() {
 	const load = useCallback(async (path) => {
 		try {
 			const [list, n] = await Promise.all([listClaims(apiRef.current, { scope: path ?? void 0 }), countReview(apiRef.current)]);
-			const rows = [...list.claims].sort(newest);
+			const rows = list.claims;
 			const changed = rows.filter((c) => seen.current.has(c.claim_id) && seen.current.get(c.claim_id) !== c.state);
 			if (changed.length) setAnnounce(changed.map((c) => `${c.state}: ${c.recorded_text}`).join(". "));
 			seen.current = new Map(rows.map((c) => [c.claim_id, c.state]));

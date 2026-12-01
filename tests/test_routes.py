@@ -33,6 +33,32 @@ def env(tmp_path):
 
 # ---- registration shape --------------------------------------------------------
 
+def test_a_retired_row_sits_directly_after_the_claim_that_replaced_it(env):
+    """Newest first puts the replacement above its retired row only when nothing else changed in between.
+
+    On the click checkout five other claims from the same file were re-checked in the same Stop, so the retired row
+    landed six positions below its replacement and the pair was not readable as a pair. The route closes the chain:
+    a replacement is followed by the row it superseded, and the rest of the list keeps its order.
+    """
+    repo, data = env
+    old = record(data, repo, "Payments.provider", "V1", [blob("src/payments/service.py")])
+    new = record(data, repo, "Payments.provider", "V2", [blob("src/payments/service.py")], supersedes=old)
+    later = [record(data, repo, f"Other.tail{i}", f"v{i}", [blob("src/other.py")]) for i in range(3)]
+    conn = ts.open_store(data)
+    try:
+        with conn:
+            conn.execute("UPDATE dockets SET since = '2026-11-30T09:00:00.000Z' WHERE claim_id = ?", (old,))
+            conn.execute("UPDATE dockets SET since = '2026-11-30T11:00:00.000Z' "
+                         "WHERE claim_id IN (?, ?, ?, ?)", (new, *later))
+    finally:
+        conn.close()
+
+    body = call(make_ctx(data), "GET", "/claims", Request(query=[("limit", "50")])).body
+    ids = [r["claim_id"] for r in body["claims"]]
+    assert ids.index(new) + 1 == ids.index(old), ids
+    assert body["total"] == 5 and len(ids) == 5          # pairing reorders, it does not drop or duplicate a row
+
+
 def test_register_routes_returns_the_twelve_routes_with_relative_paths(env):
     repo, data = env
     table = routes.register_routes(make_ctx(data))

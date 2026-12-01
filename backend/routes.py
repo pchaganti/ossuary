@@ -206,6 +206,27 @@ _CLAIMS_SCAN = ("SELECT c.claim_id FROM claims c LEFT JOIN dockets d ON d.claim_
 _DOCKETS_SCAN = "SELECT claim_id, state FROM dockets ORDER BY claim_id DESC"
 
 
+def _with_pairs(views: list) -> list:
+    """A retired claim directly after the claim that replaced it, everything else in the order it came.
+
+    The scan is newest first, so a replacement is above the row it retired and the retired row falls wherever its own
+    last change falls. On the click checkout that was six rows down, between claims from the same file that the Stop
+    hook had just re-checked, and the two rows read as a pair only by their line ranges. Reading the pair is the
+    point of the Docket, so the chain is closed here rather than in each client: follow `supersedes` from a
+    replacement until the chain leaves the window.
+    """
+    by_id = {v["claim_id"]: v for v in views}
+    out, seen = [], set()
+    for view in views:
+        cur = view
+        while cur is not None and cur["claim_id"] not in seen:
+            seen.add(cur["claim_id"])
+            out.append(cur)
+            parent = cur.get("supersedes")
+            cur = by_id.get(parent) if parent else None
+    return out
+
+
 def make_claims(deps):
     async def claims(request, ctx):
         try:
@@ -235,7 +256,7 @@ def make_claims(deps):
                 view = _claim_view(claim, docket)
                 view["paths"] = sorted(set(_anchor_paths(anchors)))
                 out.append(view)
-            return deps.respond({"claims": out[:limit], "total": len(out)}, 200)
+            return deps.respond({"claims": _with_pairs(out)[:limit], "total": len(out)}, 200)
         except trace_store.InvalidAnchorPath as exc:
             return _error(deps, 400, str(exc))
         except ValueError as exc:
