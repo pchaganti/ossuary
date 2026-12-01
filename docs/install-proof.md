@@ -4,29 +4,31 @@ One page a judge can read without running anything. It is filled from a clean ma
 
 ## The claim
 
-Ossuary installs on Kiro Crew 0.13.0 with `git` and the gateway's Python, enables without an app venv, and registers five MCP tools and two hooks. The first write whose permission event carries a path and has no recall ticket is refused with the exact block string. A write without a path is recorded as a Stop-only refusal.
+Ossuary installs on Kiro Crew 0.14.0 with `git` and a Python 3.11 or newer on `PATH`, enables without an app venv, and registers five MCP tools and two hooks. The first write whose permission event carries a path and has no recall ticket is refused with the exact block string. A write without a path is recorded as a Stop-only refusal.
 
 ## Environment
 
 | Item | Recorded value |
 | --- | --- |
 | Date and machine | `<date, clean account or second machine>` |
-| Kiro Crew | `<output of kirocrew --version>` |
+| Kiro Crew CLI | `<output of kirocrew --version>` |
+| Gateway version | `<version on the dashboard footer; this is the one the floor is checked against, not the CLI>` |
 | Gateway Python | `<version from the enable output or doctor>` |
-| Shell Python | `<output of python3 -V>` |
+| Shell Python | `<output of python3 -V, and the 3.11+ the lifecycle scripts re-exec into>` |
 | Install source | `<public repo URL and commit>` |
 
 ## Install
 
-Paste the command and its output, first line to last. Install from the public git URL, not the checkout folder; 0.13.0 skips `setup.onInstall` on a local folder (#10599).
+Paste the command and its output, first line to last. Install from the public git URL, not the checkout folder; a local folder can skip `setup.onInstall` (#10599). A second `app install` for a name that is already there is refused in place, and `app update ossuary` is the path from then on; it keeps `data/`, ledger included. Paste the update, or the refusal and the update that followed it.
 
 ```text
 <kirocrew app install ...>
+<kirocrew app update ossuary, if this account already had the app>
 ```
 
 ## Enable
 
-Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.13.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot.
+Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chained the indexer, so the enable output ends with an `ossuary: indexed ...` line on a configured repository; a missing line is an install failure, not a slow start.
 
 ```text
 <enable output>

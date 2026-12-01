@@ -33,22 +33,30 @@ A recorded session of the older flow (an agent-recorded belief, a blocked edit, 
 
 ## Quick start
 
-Prerequisites: `git`, `python3` for the lifecycle scripts and doctor, and Kiro Crew 0.13.0. The Crew app runs on the gateway interpreter; it creates no app venv and installs no pip package at enable. `node` is needed only to build the UI.
+Prerequisites: `git`, a Python 3.11 or newer on `PATH` (the lifecycle scripts re-exec into one, so the `python3` the gateway resolves may be older), and **Kiro Crew 0.14.0**. The Crew app runs on the gateway interpreter; it creates no app venv and installs no pip package at enable. `node` is needed only to build the UI.
 
-Run `kirocrew --version` before installing. 0.13.0 is the floor; the commands below were checked against 0.13.1.
+Run `kirocrew --version` and check the gateway's version in the dashboard before installing: the floor is
+checked against the **gateway**, and the `kirocrew` CLI can be a release behind it (0.13.1 against a 0.14.0 gateway
+is what this was checked on). A gateway below the floor refuses the install with a message, not a warning.
 
-1. **Install** the app:
+1. **Install**, or update an install that is already there:
 
    ```bash
    kirocrew app install https://github.com/pchaganti/ossuary.git   # from the public repo
    kirocrew app install .                                          # or this working tree, uncommitted changes included
+   kirocrew app update ossuary                                     # a second install is refused; update in place
    ```
 
-   The local form takes the directory as it is on disk, uncommitted changes included, which is what you want
-   while iterating and not what a judge should get. On 0.13.0 a local-folder install skips `setup.onInstall`
-   (#10599); the committed `ui/dist/` bundles are the fallback, and they are what the demo runs.
+   `app install` refuses when an app of that name is already installed, so a rebuild is `app update ossuary`.
+   The update replaces the code and the bundles and **keeps `data/`**: the ledger, its claims and
+   `data/config.json` survive it. Take a copy of `data/ledger/` first if the ledger matters to you; the store is
+   append-only, and a copy is the only way back from a bad write.
 
-2. **Enable** it while the gateway is running, from the dashboard's App Store or with `kirocrew app enable`, and confirm the trust dialog. Third-party apps ship disabled. A bare CLI enable with no gateway records the app as enabled but skips `setup.onEnable`, and boot does not replay it, so it is not the install path. Enabling registers the five MCP tools and both hooks. Open a new chat after enabling; 0.13.0 does not deliver an MCP server change to chats that are already open (#38582).
+   The local form takes the directory as it is on disk, uncommitted changes included, which is what you want
+   while iterating and not what a judge should get. A local-folder install can skip `setup.onInstall`; the
+   committed `ui/dist/` bundles are the fallback, and they are what the demo runs.
+
+2. **Enable** it while the gateway is running, from the dashboard's App Store or with `kirocrew app enable`, and confirm the trust dialog. Third-party apps ship disabled. A bare CLI enable with no gateway records the app as enabled but skips `setup.onEnable`, and boot does not replay it, so it is not the install path. Enabling registers the five MCP tools and both hooks, and `setup.onEnable` chained the indexer: the Docket fills itself at enable, in about three seconds on a 60-file checkout. Open a new chat after enabling; an MCP server added at enable is not delivered to a chat that is already open (#38582).
 
 3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; the tools report that no repository is configured until it is, and the Docket indexes on its first empty open once it is set.
 
@@ -112,7 +120,7 @@ The longer write-up is `<link, December 3>`.
 - A citation says a test calls the name, not that the test covers the behaviour: the engine checks that the test selector still resolves, so the anchor is evidence of a link, not of a passing assertion. The index cites only a top-level definition that exactly one test calls, leaves methods uncited (a bare `exit(` would match `sys.exit(`), and drops a test that defines its own function of that name. On Click at `948d7a7` that is 8 citations in 825 definitions; the rest are span claims with no test.
 - The index is capped per run (1000 files, 4000 definitions) and stops at a wall-clock deadline. A large repository is indexed over several runs, each of which records only what it reached; a press of `Index repository` continues where the last one stopped.
 - One repository per install.
-- The floor is Kiro Crew `0.13.0`, the first stable of the 0.13 line, published November 19. `useChatLauncher` comes from the 0.13.0 SDK; the Graveyard button hides when it is absent, and nothing above the floor is assumed.
+- The floor is Kiro Crew `0.14.0`, raised from `0.13.0` on November 30 after the install was enabled and indexed on it. `useChatLauncher` comes from the SDK; the Graveyard button hides when it is absent, and nothing above the floor is assumed. Two things 0.14.0 changed are handled rather than assumed: its hook store reads `a|b` as alternation, where 0.13 read one literal matcher, and the enable step can resolve a `python3` older than the backend's 3.11, which the lifecycle scripts now re-exec out of.
 - Validity is computed at read. There is no push that makes a served claim fresher, which is why the sweep is a convenience rather than the guarantee.
 
 ## License and disclosure

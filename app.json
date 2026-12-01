@@ -5,7 +5,7 @@
   "description": "Every agent belief anchored to a commit, a blob, and a test, and refused when the chain breaks.",
   "license": "Apache-2.0",
   "iconPath": "assets/icon.png",
-  "minKiroCrewVersion": "0.13.0",
+  "minKiroCrewVersion": "0.14.0",
   "agents": ["agents/archivist.json", "agents/auditor.json", "agents/investigator.json"],
   "skills": ["skills/state-aware-memory"],
   "sops": ["sops/recall-before-edit.md"],
