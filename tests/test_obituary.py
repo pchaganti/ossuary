@@ -2,9 +2,11 @@
 repositories only; no gateway, no network, no model."""
 import filecmp
 import json
+import subprocess
 import time
 import unicodedata
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,14 @@ from tests.gitrepo import GitRepo
 from tests.hostfakes import Cron, Request, blob, call, make_ctx, record, world
 
 ONE = "def cited():\n    return 1\n"
+
+
+def test_this_checkout_ignores_the_obituary_written_into_it():
+    """The demo audits this repository, so the file the app writes here must not show up in git status."""
+    root = Path(__file__).resolve().parents[1]
+    assert obituary.target(root, None) == root / "memory" / "OBITUARY.md"
+    ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "memory/OBITUARY.md"])
+    assert ignored.returncode == 0, ".gitignore must ignore the obituary the app writes into this tree"
 
 
 @pytest.fixture

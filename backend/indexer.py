@@ -12,6 +12,10 @@ unique in the repository are skipped, because a claim about a name that names tw
 neither. A belief an agent recorded about the same definition is not this module's business and does not stop
 an observation from being made.
 
+A `dist/` directory is build output and is skipped. A committed bundle is generated code, and the names in it
+are not what the tree says about itself: the locator reads a minified file as a pile of one-letter definitions
+that the duplicate-name rule throws away anyway.
+
 A top-level definition is also cited to one test when exactly one test calls it: `<path>::<test>` becomes a
 `test_node` anchor the Inspector can show and the engine can re-resolve. That is a selector, not a claim about
 coverage; two tests calling the same definition leave it uncited rather than letting the index pick one.
@@ -65,7 +69,7 @@ class Source:
         self.commit = commit or self.session.head()
 
     def files(self) -> list[tuple[str, str]]:
-        """(path, blob sha) for every tracked file in a language the locator understands."""
+        """(path, blob sha) for every tracked file in a language the locator understands, minus build output."""
         code, out, err = trace_store._run_git(self.repo, ["ls-tree", "-r", "-z", "--full-tree", self.commit])
         if code != 0:
             raise trace_store.GitError(f"ls-tree failed at {self.commit[:7]}: {err}")
@@ -79,7 +83,7 @@ class Source:
             except ValueError:
                 continue
             name = path.decode("utf-8", "surrogateescape")
-            if kind == "blob" and validity.language_of(name):
+            if kind == "blob" and validity.language_of(name) and not _build_output(name):
                 found.append((name, sha))
         return found
 
@@ -128,6 +132,11 @@ class Source:
             if symbol.name == name:
                 return symbol
         return None
+
+
+def _build_output(path: str) -> bool:
+    """True for a file under a `dist/` directory: bundle output, not source."""
+    return "dist" in path.split("/")[:-1]
 
 
 def _unique(symbols: list[Symbol]) -> list[Symbol]:

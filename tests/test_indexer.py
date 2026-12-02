@@ -106,6 +106,19 @@ def test_a_name_that_two_files_share_is_not_claimed(tmp_path):
         conn.close()
 
 
+def test_build_output_under_dist_is_not_indexed(tmp_path):
+    repo = GitRepo(tmp_path / "repo")
+    repo.commit({"src/app.mjs": "export function real() {\n  return 1;\n}\n",
+                 "dist/bundle.mjs": "export function bundled() {\n  return 1;\n}\n"})
+    conn = trace_store.open_store(tmp_path / "data")
+    try:
+        out = indexer.index_repo(conn, str(repo.path), os.path.realpath(str(repo.path)))
+        assert out["recorded"] == 1 and out["files"] == 1
+        assert [r[0] for r in conn.execute("SELECT subject FROM claims")] == ["real"]
+    finally:
+        conn.close()
+
+
 # ---- the test a definition is cited to --------------------------------------------------------
 def test_a_definition_named_by_exactly_one_test_is_cited_to_it(tmp_path):
     repo = GitRepo(tmp_path / "repo")
