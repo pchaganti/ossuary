@@ -148,6 +148,7 @@ def data_dir(m: dict | None) -> tuple[Path, str]:
 
     The hooks and the MCP entry this check inspects belong to the installed copy under `~/.kiro/crew/apps/<name>`;
     the doctor is usually run from a source tree. Reading the source tree's own `data/config.json` reported a
+    leftover run path as if it were the repository the app audits, which is a false report about the wrong
     app. The installed copy wins whenever it is there; a tree that is not installed reads itself, because that is
     what an app running where it was built reads."""
     name = (m or {}).get("name")

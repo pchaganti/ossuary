@@ -4,6 +4,7 @@
   python3 scripts/seed_replay.py             build the fixture repository and the store, write the store file
   python3 scripts/seed_replay.py --session   also run the recorded session and write replay/session.txt
 
+Steps, in order: materialise fixtures/drift-lab with scripts/make_fixture.py (start commit R); record five
 claims at R; apply three commits to the copy (README, the V1 to V2 migration of PaymentService, a docstring edit in
 provider_v1.py); run one check of every claim at the new HEAD; record the correction that supersedes the V1 claim.
 
@@ -31,8 +32,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+for p in (ROOT, Path(__file__).resolve().parent):
     sys.path.insert(0, str(p))
 
+import make_fixture  # noqa: E402  (scripts/make_fixture.py)
 import ossuary_cli  # noqa: E402  (scripts/ossuary_cli.py: the code path the MCP tools share)
 from backend import trace_store, validity  # noqa: E402
 from tests.gitrepo import GitRepo  # noqa: E402
@@ -114,6 +117,7 @@ def _replace_once(text: str, old: str, new: str) -> str:
 
 
 def build_start(work: Path) -> tuple:
+    """(repo path, {"R": sha}). The start commit comes from scripts/make_fixture.py, unchanged."""
     repo_dir = work / "fixture"
     start = make_fixture.materialise(repo_dir)
     recorded = make_fixture.SHA_FILE.read_text(encoding="utf-8").strip()

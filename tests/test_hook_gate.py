@@ -470,6 +470,7 @@ def test_a_fresh_install_with_no_ledger_still_enables(tmp_path):
 def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_path):
     """The doctor is run from a source tree but inspects the app the gateway registered.
 
+    It used to read the source tree's own `data/config.json`, so a leftover path from a discarded run was
     printed as the repository the app audits: a clean report about the wrong app.
     """
     crew = tmp_path / "crew"
