@@ -19,7 +19,7 @@ from backend import indexer, recall, trace_store, validity
 from . import schemas
 
 AUTHOR = "mcp"
-# Order of obligations: the projection order of dossier 3.2 among the states an obligation can have.
+# Order of obligations: the projection order of the eight docket states, among the ones an obligation can have.
 OBLIGATION_ORDER = ("CONTRADICTED", "GONE", "REFUTED", "STALE", "UNVERIFIABLE")
 NO_OBLIGATION = ("VALID", "QUARANTINED", "SUPERSEDED")
 

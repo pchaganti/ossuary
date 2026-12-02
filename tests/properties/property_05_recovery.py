@@ -1,4 +1,4 @@
-"""Dossier section 9, property 5, recovery idempotence.
+"""Property 5, recovery idempotence.
 
 Property: reverting an anchored file to its recorded content restores VALID, and two further checks change nothing.
 Generator: random original and changed contents (`binary()`), and a random way of leaving the recorded content:

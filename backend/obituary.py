@@ -27,7 +27,7 @@ from pathlib import Path
 
 from . import trace_store, validity
 
-# The five death states in the projection order of dossier section 3.2.
+# The five death states in projection order: the one total order of the eight docket states, most terminal first.
 DEATH_ORDER = ("CONTRADICTED", "GONE", "REFUTED", "STALE", "UNVERIFIABLE")
 FILE_IN_REPO = Path("memory") / "OBITUARY.md"
 FILE_IN_DATA = "OBITUARY.md"

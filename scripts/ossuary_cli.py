@@ -7,8 +7,8 @@ Each subcommand calls the function its MCP tool will call and prints that tool's
   validate  validity.check_claim(...)                                           ->  {state, drift[], checked_at}
   recall    recall.recall_claims(...)                                           ->  the recall envelope
 
-The record and validate shapes follow dossier section 8; the MCP server spec does not exist yet, so they
-are an assumption to confirm there. Errors print {"error", "message"} on stderr and exit 1.
+The record and validate shapes are the ones in mcp/schemas.py, which the MCP server validates against. Errors
+print {"error", "message"} on stderr and exit 1.
 Standard library only.
 """
 from __future__ import annotations

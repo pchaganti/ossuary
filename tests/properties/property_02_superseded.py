@@ -1,4 +1,4 @@
-"""Dossier section 9, property 2, no superseded leakage.
+"""Property 2, no superseded leakage.
 
 Property: a SUPERSEDED claim never appears with state VALID in a current-facts field, under any query.
 Generator: 1 to 4 subjects, each with a supersession chain of 1 to 3 claims (each successor recorded with

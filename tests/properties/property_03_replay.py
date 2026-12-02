@@ -1,4 +1,4 @@
-"""Dossier section 9, property 3, replay determinism.
+"""Property 3, replay determinism.
 
 Property: `rebuild_dockets` reproduces the live docket byte for byte, for any history.
 Generator: 0 to 6 claims over 1 to 3 (subject, predicate) groups with random objects and random `supersedes` links to

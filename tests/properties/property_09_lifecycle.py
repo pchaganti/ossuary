@@ -1,4 +1,4 @@
-"""Dossier section 9, property 9, lifecycle precedence.
+"""Property 9, lifecycle precedence.
 
 Property: for any claim and any checks history, QUARANTINED and SUPERSEDED dominate the check outcome, and the
 projection is total, so one record cannot get two states.

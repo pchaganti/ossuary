@@ -17,7 +17,7 @@ TAIL = " \u2014 call recall_claims first"
 
 # ---- R16: the message ----------------------------------------------------------
 
-def test_the_dossier_string_character_for_character():
+def test_the_block_string_character_for_character():
     assert rc.deny_message("src/payments/service.py", "b02c915" + "0" * 33) == QUOTED
     assert "\u2014" in QUOTED and QUOTED.count("\u2014") == 1 and "--" not in QUOTED
     assert len(QUOTED) == 84

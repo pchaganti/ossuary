@@ -1,4 +1,4 @@
-"""Dossier section 9, property 4, hash round-trip.
+"""Property 4, hash round-trip.
 
 Property: a blob hash recorded at write equals the hash read from the same commit, for arbitrary content including
 empty, binary and non-UTF8.

@@ -1,4 +1,4 @@
-"""Dossier section 9, property 8, contradiction symmetry.
+"""Property 8, contradiction symmetry.
 
 Property: two admissible claims that share subject and predicate and differ in object are both CONTRADICTED, and
 neither is served as current, independent of insertion order, query, and which was checked first.

@@ -1,4 +1,4 @@
-"""Dossier section 9, property 6, envelope contract.
+"""Property 6, envelope contract.
 
 Property: no `recall_claims` response carries claim text with a non-VALID state in a current field.
 Generator: 1 to 6 claims, each anchored to its own file and given a random fate before the recall: kept (VALID),

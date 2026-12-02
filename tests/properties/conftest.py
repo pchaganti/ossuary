@@ -1,4 +1,4 @@
-"""Collection and the negative-control switch for the dossier section 9 property files.
+"""Collection and the negative-control switch for the property files.
 
 The files are named property_NN_*.py so they read as the nine properties rather than as ordinary tests; this hook
 collects them. `--negative-control` swaps in one stub from negative_controls.py for the whole run.

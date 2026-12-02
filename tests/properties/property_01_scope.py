@@ -1,4 +1,4 @@
-"""Dossier section 9, property 1, scope isolation.
+"""Property 1, scope isolation.
 
 Property: changing a file that is not in the claim's anchors never downgrades its state.
 Generator: a repository of 2 to 5 Python files with random bodies, a random non-empty anchor set over some of them

@@ -8,7 +8,7 @@
                                                     produce, or DOCKET.md differs from what the store produces
 
 The table is a function of the store: claims, anchors and checks go through trace_store.project_dockets, so the
-`dockets` cache is not read. Rows are in projection order (dossier section 3.2), then claim id. No wall-clock
+`dockets` cache is not read. Rows are in projection order, then claim id. No wall-clock
 text is written: every date is a stored value. This script never runs `git add` or `git commit`; the human commits.
 """
 from __future__ import annotations
@@ -30,10 +30,10 @@ REPLAY = ROOT / "replay"
 DOCKET_MD, SESSION_TXT, INDEX_HTML = REPLAY / "DOCKET.md", REPLAY / "session.txt", REPLAY / "index.html"
 REPO_URL = "https://github.com/pchaganti/ossuary"
 
-# Dossier section 3.2, "Projection order": the one total order of the eight states, most terminal first.
+# Projection order: the one total order of the eight docket states, most terminal first.
 PROJECTION_ORDER = ("QUARANTINED", "SUPERSEDED", "CONTRADICTED", "GONE", "REFUTED", "STALE", "UNVERIFIABLE", "VALID")
 if set(PROJECTION_ORDER) != set(trace_store.DOCKET_STATES):
-    raise SystemExit("PROJECTION_ORDER no longer lists the docket states; update it from dossier section 3.2")
+    raise SystemExit("PROJECTION_ORDER no longer lists the docket states; update it to match trace_store.DOCKET_STATES")
 
 COLUMNS = ("Claim", "State", "Claim text", "Reason", "First drift")
 

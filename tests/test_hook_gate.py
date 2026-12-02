@@ -75,7 +75,7 @@ def test_a_write_with_no_ticket_blocks_with_the_exact_string(app):
     assert err.splitlines()[0] == f"BLOCKED: no recall for {P} at {head[:7]} {EM} call recall_claims first"
 
 
-def test_the_84_character_string_for_the_dossier_path():
+def test_the_84_character_string_for_a_short_path():
     msg = recall.deny_message("src/payments/service.py", "b02c915" + "0" * 33)
     assert msg == f"BLOCKED: no recall for src/payments/service.py at b02c915 {EM} call recall_claims first"
     assert len(msg) == 84

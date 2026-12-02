@@ -1,4 +1,4 @@
-"""Dossier section 9, property 7, fail-closed.
+"""Property 7, fail-closed.
 
 Property: for any claim and any repository state, if even one anchor is unresolvable the outcome is never VALID.
 Generator: one unresolvable anchor of a random kind, combined with 0 to 2 resolvable `path_blob` anchors:
