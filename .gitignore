@@ -11,4 +11,32 @@ proposals/
 judging/
 .hypothesis/
 .pytest_cache/
+
+# Video production, all local: the shot list and the recording runbook, the assembler, the card renderer and
+# the capture helper. They read the shot list, write the cards and join the clips, and none of that ships with
+# Ossuary. The clips, the transcript and the listing stay here with them.
 docs/video-script.md
+RECORDING-RUNBOOK.md
+scripts/assemble_video.py
+scripts/make_captions.py
+scripts/record_beat.py
+tests/test_assemble_video.py
+tests/test_make_captions.py
+tests/test_record_beat.py
+*.mp4
+*.aiff
+*.wav
+*.srt
+
+# The owner's work queue. It sequences the proof and capture jobs, points at the private capture documents, and
+# is addressed to one person rather than to a reader of the repo.
+OWNER-NEXT.md
+
+# Build notes: the build runbook, the write-up gaps list, the directions not built, the superseded dossier copy
+# and the prompt set. Process material, kept on this machine.
+build-notes/
+prompts/
+
+# Local agent tooling. The per-clone exclude does not travel with the repo, so a fresh clone would otherwise
+# stage this directory.
+.freebuff/

@@ -85,6 +85,8 @@ recall the claim again                     -> state first, then the text
 
 ## What you see
 
+The ledger is the record (`data/ledger/ossuary.db`); the Docket is its list, computed from the record when the panel opens, not a second copy of it.
+
 - **Docket**, a panel beside the chat: claims about this repository, each with its state.
 - **Evidence Inspector**, opened from a row: the drift band, the recorded hash against the current one, the check history, the five anchors.
 - **Graveyard**, at `/apps/ossuary`: dead beliefs grouped by month, with what replaced them.

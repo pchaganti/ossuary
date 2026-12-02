@@ -24,8 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "scripts" / "em_dash_baseline.json"
-ROOT_FILES = ["README.md", "Ossuary - Registration Dossier.md", "Ossuary - Build Runbook.md"]
-DIRS = ["docs", "prompts", ".kiro", "power", "skills", "sops", "agents", "mcp", "backend", "tests"]
+ROOT_FILES = ["README.md", "Ossuary - Registration Dossier.md"]
+DIRS = ["docs", ".kiro", "power", "skills", "sops", "agents", "mcp", "backend", "tests"]
 SKIP_NAMES = {"AGENTS.md"}
 SKIP_PARTS = {".git", "node_modules", ".venv", "__pycache__"}
 EM = "\u2014"
