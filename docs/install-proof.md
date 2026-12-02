@@ -33,7 +33,7 @@ Paste the command and its output, first line to last. Install from the public gi
 
 ## Enable
 
-Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chains the indexer, and runs it before registering hooks, so a fresh install needs no ledger already on disk for the enable to succeed. The indexer's line travels in the gateway's enable response under `onEnable`; the 0.14.0 CLI summary prints only the registration counts, so a missing `ossuary: indexed ...` line there means nothing. Confirm indexing from the ledger's claim total, read in the Index section below.
+Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chains the indexer, and runs it before registering hooks, so a fresh install needs no ledger already on disk for the enable to succeed. The 0.14.0 CLI summary prints only the registration counts, and the gateway's captured `onEnable` output can stop before the indexer's first line; neither is the check. Confirm indexing from the ledger's claim total, read in the Index section below.
 
 ```text
 <enable output>
