@@ -4,7 +4,7 @@
 
 A memory ledger for Kiro agents, installed as a Crew app. It reads the repository, anchors every claim to the commit it was true at, and retires it when the tree stops agreeing.
 
-[Quick start](#quick-start) · [What it does](#what-it-does) · [Recorded replay](replay/index.html) · [Limits](#limits)
+[Quick start](#quick-start) · [What it does](#what-it-does) · [Recorded replay](https://pchaganti.github.io/ossuary/replay/) · [Limits](#limits)
 
 Your Kiro agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Ossuary asks it.
 
@@ -47,7 +47,7 @@ python3 scripts/doctor.py
 python3 scripts/verify_mcp_registration.py
 ```
 
-The first check reads the installed app and reports its hooks, MCP server, cron and ledger. The second proves the registration points at the installed copy. The clean-account path is recorded in [`docs/install-proof.md`](docs/install-proof.md).
+Run both from the checkout. `doctor.py` reads the installed app and reports its hooks, MCP server, cron and ledger; `verify_mcp_registration.py` proves the registration points at the installed copy. The clean-account install path is documented in [`docs/install-proof.md`](docs/install-proof.md).
 
 To see the belief gate, record a claim about a file, then edit that file without recalling it. The gate blocks the write, or Stop refuses the turn when the host supplies no path.
 
@@ -56,7 +56,7 @@ To see the belief gate, record a claim about a file, then edit that file without
 - **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips names that appear twice, represents a class by its methods, and cites a top-level definition to a test when exactly one test calls it. A run is idempotent.
 - **A Stop hook that keeps the index current.** It finds the files the new commit changed, rechecks the claims anchored there, supersedes a `STALE` index claim with what the file says now, and leaves a definition it cannot locate `UNVERIFIABLE` rather than inventing a replacement.
 - **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path an agent-recorded claim anchors when no fresh recall covers it and the host supplies the path. A path with no belief passes, and an index claim never covers one. The hook is a nudge with teeth; the recall envelope is the boundary.
-- **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 and writes an obituary of what died overnight.
+- **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
 - **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`.
 - **Eight states**: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `QUARANTINED`.
 
@@ -89,10 +89,7 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 - The gate runs on the Gateway's permission path. On 0.13.0 the Hooks-page hook still blocked under YOLO and on a slot that read `trust: true`. A call run by another harness is outside the gate. When a dashboard edit omits `tool_input.path`, Stop catches the write at the end of the turn instead of PreToolUse blocking it first.
 - Ossuary checks commits, not the working tree. An edit nobody committed moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
 - A cited test is evidence at the recorded commit. A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
-- The index is an observation layer. It says where a definition is and what its bytes are, not what it means. A definition it cannot locate reads `UNVERIFIABLE` rather than `GONE`, because the locator does not guess.
 - The index is capped at 1000 files and 4000 definitions per run and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` continues where the last one stopped. One repository per install.
-- The floor is Kiro Crew `0.14.0`, which reads a hook matcher like `a|b` as alternation. Its enable step can resolve a `python3` older than the backend's 3.11; the lifecycle scripts re-exec into a newer one.
-- Validity is computed at read. No push makes a served claim fresher, which is why the sweep is a convenience rather than the guarantee.
 
 ## License and disclosure
 
