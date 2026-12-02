@@ -439,6 +439,34 @@ def test_onEnable_indexes_before_it_registers_hooks():
     assert cmd.index("index_repo.py") < cmd.index("register_hooks.py"), cmd
 
 
+def test_a_fresh_install_with_no_ledger_still_enables(tmp_path):
+    """A URL install ships no data/, and the doctor that register_hooks runs fails a configured repo with no
+    ledger. The install enables only because index_repo runs first; this runs the two steps in that order."""
+    h = rb.linear(tmp_path / "repo")
+    app = tmp_path / "app"
+    shutil.copytree(ROOT, app, ignore=shutil.ignore_patterns(
+        ".git", "data", ".venv", "build-notes", "out", "node_modules", "__pycache__", ".hypothesis",
+        ".pytest_cache", ".freebuff", ".ruff_cache"))
+    data = app / "data"
+    data.mkdir()
+    (data / "config.json").write_text(json.dumps({"repoPath": str(h.repo.path)}))
+    agents = tmp_path / ".kiro" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "kirocrew.json").write_text(json.dumps({"mcpServers": {"ossuary:ossuary": {
+        "command": sys.executable, "args": ["-s", str(app / "mcp" / "server.py")]}}}))
+    env = {**os.environ, "HOME": str(tmp_path), "KIROCREW_HOME": str(tmp_path / "crew")}
+    for step in ("index_repo.py", "register_hooks.py"):
+        p = subprocess.run([sys.executable, str(app / "scripts" / step)], capture_output=True, text=True,
+                           env=env, timeout=180)
+        assert p.returncode == 0, f"{step}: {p.stdout[-3000:]}\n{p.stderr[-2000:]}"
+    hooks = json.loads((tmp_path / "crew" / "hooks.json").read_text(encoding="utf-8"))
+    assert [x["id"] for x in hooks["hooks"]] == list(register_hooks.HOOK_IDS)
+    p = subprocess.run([sys.executable, str(app / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=env, timeout=180)
+    assert p.returncode == 0, p.stdout[-3000:]
+    assert "holds 0 claim(s)" not in p.stdout
+
+
 def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_path):
     """The doctor is run from a source tree but inspects the app the gateway registered.
 

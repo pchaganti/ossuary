@@ -67,7 +67,7 @@ Paste the `ossuary:ossuary` registration read-back and one real call from a new 
 
 ## The gate
 
-Paste the exact refusal. The path and commit vary; the prefix and the instruction do not.
+Paste the exact refusal. The path and commit vary; the prefix and the instruction do not. The app separates them with an em dash, which this page's style forbids, so the template above shows a hyphen.
 
 ```text
 <BLOCKED: no recall for ... at ... - call recall_claims first>
