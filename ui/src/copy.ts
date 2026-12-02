@@ -10,6 +10,7 @@ export const INDEX_EMPTY = 'Nothing to index here. Every definition already has 
 export const INDEX_FAILED =
   'Could not read the repository. Set repoPath in data/config.json, then try again.'
 export const EMPTY_GRAVEYARD = 'Nothing has died here yet.'
+export const EMPTY_GRAVEYARD_TIP = 'Open the Docket in the side panel of a chat and choose Index repository. This page fills as the claims it writes are retired.'
 export const YOLO_LABEL = 'Auto-approve on'
 export const YOLO_TIP = 'Auto-approve is on; the Hooks-page recall gate still runs.'
 export const NEVER_CHECKED = (sha: string) => `Recorded at ${sha}, no check yet. The next read checks it.`

@@ -73,7 +73,7 @@ Paste the exact refusal. The path and commit vary; the prefix and the instructio
 <BLOCKED: no recall for ... at ... - call recall_claims first>
 ```
 
-Record the approval mode and whether `tool_input.path` was present. The November 19 probe saw a live `tool_name: Write File` with `tool_input.path` and `tool_input.text`, and the block landed before any approval card. The same hook blocked under `--approval yolo`, under `interactive`, and on a slot whose `trust` read `true` before and after the blocked turn. A call run by another harness outside the Gateway is outside this gate. If the path was absent, this is a Stop refusal, not a PreToolUse block; label it that way.
+Record the approval mode and whether `tool_input.path` was present. The November 19 probe on 0.13.0 saw a live `tool_name: Write File` with `tool_input.path` and `tool_input.text`, and the block landed before any approval card. The same hook blocked under `--approval yolo`, under `interactive`, and on a slot whose `trust` read `true` before and after the blocked turn. 0.14.0 shipped on November 30, 2026 and has no recorded re-probe of this gate, so the probe above is evidence for 0.13.0 only. A call run by another harness outside the Gateway is outside this gate. If the path was absent, this is a Stop refusal, not a PreToolUse block; label it that way.
 
 ## The surfaces
 

@@ -36,9 +36,9 @@ Check the gateway's version in the dashboard, not only `kirocrew --version`: the
 
    An update replaces the code and bundles and keeps `data/`. Back up `data/ledger/` first if the ledger matters: the store is append-only, and a copy is the only way back from a bad write. Use the URL form for a clean install; the path form copies the directory as it is on disk.
 
-2. **Enable** it while the gateway is running, from the dashboard or with `kirocrew app enable`, and confirm the trust dialog. A CLI enable with no gateway records the app but skips `setup.onEnable`, and boot does not replay it. `setup.onEnable` indexes the repository and registers the hooks. Open a new chat after enabling, because a chat that is already open is not given the new MCP server (#38582).
+2. **Enable** it while the gateway is running, from the dashboard or with `kirocrew app enable`, and confirm the trust dialog. A CLI enable cannot open that dialog: on a clean install it exits 1 with `blocked by execution policy` and leaves the app disabled until the app is trusted from the dashboard, or until `agent.apps_trusted` names it (`apps_trusted_local` for a path install). A CLI enable with no gateway records the app but skips `setup.onEnable`, and boot does not replay it. `setup.onEnable` registers the hooks, and indexes the repository when `repoPath` is already set. Open a new chat after enabling, because a chat that is already open is not given the new MCP server (#38582).
 
-3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; the tools report that no repository is configured until it is, and the Docket indexes on its first empty open once it is set.
+3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; the tools report that no repository is configured until it is, and the Docket indexes on its first empty open once it is set, or on `Index repository`. The Graveyard page does neither, so an install that has only been opened there still reads zero.
 
 Verify the install:
 
@@ -47,7 +47,7 @@ python3 scripts/doctor.py
 python3 scripts/verify_mcp_registration.py
 ```
 
-Run both from the checkout. `doctor.py` reads the installed app and reports its hooks, MCP server, cron and ledger; `verify_mcp_registration.py` proves the registration points at the installed copy. The clean-account install path is documented in [`docs/install-proof.md`](docs/install-proof.md).
+Run both from the checkout. `doctor.py` reads the installed app and reports its hooks, MCP server, cron and ledger; `verify_mcp_registration.py` proves the registration points at the installed copy. The clean-account install path is documented in [`docs/install-proof.md`](docs/install-proof.md), and every claim on the landing page is mapped to the file that proves it in [`docs/claims-checklist.md`](docs/claims-checklist.md).
 
 To see the belief gate, record a claim about a file, then edit that file without recalling it. The gate blocks the write, or Stop refuses the turn when the host supplies no path.
 
@@ -56,7 +56,7 @@ To see the belief gate, record a claim about a file, then edit that file without
 - **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips names that appear twice, represents a class by its methods, and cites a top-level definition to a test when exactly one test calls it. A run is idempotent.
 - **A Stop hook that keeps the index current.** It finds the files the new commit changed, rechecks the claims anchored there, supersedes a `STALE` index claim with what the file says now, and leaves a definition it cannot locate `UNVERIFIABLE` rather than inventing a replacement.
 - **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path an agent-recorded claim anchors when no fresh recall covers it and the host supplies the path. A path with no belief passes, and an index claim never covers one. The hook is a nudge with teeth; the recall envelope is the boundary.
-- **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
+- **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
 - **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`.
 - **Eight states**: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `QUARANTINED`.
 
@@ -78,7 +78,7 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 | MCP | `mcp/{server,tools,schemas}.py`, registered at enable |
 | Agents | `agents/archivist.json`, `auditor.json`, `investigator.json` |
 | Skills | `skills/state-aware-memory/SKILL.md` |
-| Jobs and cron | the `revalidate` durable job behind the Inspector button, the 02:00 `nightly-revalidation` script cron |
+| Jobs and cron | the `revalidate` durable job behind the Inspector button, the 02:00 Pacific `nightly-revalidation` script cron |
 | Lessons | `POST /api/apps/ossuary/lesson`, flushed to the host's `POST /api/lessons` |
 | UI surfaces | Docket panel tab, Graveyard page, file-menu item, review-count badge, gated chat launcher |
 | Property-based tests | `tests/properties/` |
@@ -86,7 +86,7 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 
 ## Limits
 
-- The gate runs on the Gateway's permission path. On 0.13.0 the Hooks-page hook still blocked under YOLO and on a slot that read `trust: true`. A call run by another harness is outside the gate. When a dashboard edit omits `tool_input.path`, Stop catches the write at the end of the turn instead of PreToolUse blocking it first.
+- The gate runs on the Gateway's permission path. On 0.13.0 the Hooks-page hook still blocked under YOLO and on a slot that read `trust: true`; 0.14.0 shipped on November 30, 2026 and has no recorded re-probe. A call run by another harness is outside the gate. When a dashboard edit omits `tool_input.path`, Stop catches the write at the end of the turn instead of PreToolUse blocking it first.
 - Ossuary checks commits, not the working tree. An edit nobody committed moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
 - A cited test is evidence at the recorded commit. A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
 - The index is capped at 1000 files and 4000 definitions per run and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` continues where the last one stopped. One repository per install.
@@ -95,6 +95,6 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 
 Apache-2.0, see `LICENSE`.
 
-The fixture under `fixtures/drift-lab` is purpose-built for the demo, materialised from committed source by `scripts/make_fixture.py`. The closest prior work is MemTrace (arXiv 2610.04838), a research harness; the difference here is the product surface and the enforced recall envelope, not the anchor taxonomy.
+The fixture under `fixtures/drift-lab` is purpose-built for the demo, materialised from committed source by `scripts/make_fixture.py`.
 
-The planning material predates the implementation. Seed commit `d594589` holds the five planning documents written before the build, and `bd26c36` adds the first README and install proof page. Every commit after those two is build work.
+The planning material predates the implementation. Commit `d594589` adds the four planning documents written before the build, and `bd26c36` adds the first README and install proof page. Every commit after those two is build work.

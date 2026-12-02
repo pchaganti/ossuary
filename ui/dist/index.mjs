@@ -6,6 +6,7 @@ import { jsx, jsxs } from "react/jsx-runtime";
 // src/copy.ts
 var BANNER = "Cannot reach the Ossuary routes. Last known states are shown with their timestamps.";
 var EMPTY_GRAVEYARD = "Nothing has died here yet.";
+var EMPTY_GRAVEYARD_TIP = "Open the Docket in the side panel of a chat and choose Index repository. This page fills as the claims it writes are retired.";
 var API = "/api/apps/ossuary";
 var AUDIT_PROMPT = (claim) => `Use recall_claims for ${claim} and show me the docket state before we rely on it.`;
 // src/states.ts
@@ -224,7 +225,8 @@ function Graveyard() {
 				]
 			}) : loaded && !failed && !rows.length ? /* @__PURE__ */ jsx(EmptyState, {
 				icon: null,
-				title: EMPTY_GRAVEYARD
+				title: EMPTY_GRAVEYARD,
+				subtitle: EMPTY_GRAVEYARD_TIP
 			}) : /* @__PURE__ */ jsxs("div", {
 				className: "oss-page",
 				children: [overnight.length ? /* @__PURE__ */ jsxs("section", {

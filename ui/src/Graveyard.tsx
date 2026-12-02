@@ -5,7 +5,7 @@ import { Btn, EmptyState, PageHeader, Skeleton } from '@kirocrew/app-sdk/ui'
 import { countReview, failingTest, getClaim, getGraveyard, getObituary, reason, startSweep, type DeathRow, type GraveRow } from './api'
 import { Chip } from './Chip'
 import { Banner, Styles, useRootClass } from './Surface'
-import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD } from './copy'
+import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD, EMPTY_GRAVEYARD_TIP } from './copy'
 import { month, short } from './format'
 
 // The line under a dead belief: what replaced it, or what settled it, and the commit.
@@ -138,7 +138,7 @@ export default function Graveyard() {
           <Skeleton className="oss-skel" />
         </div>
       ) : loaded && !failed && !rows.length ? (
-        <EmptyState icon={null} title={EMPTY_GRAVEYARD} />
+        <EmptyState icon={null} title={EMPTY_GRAVEYARD} subtitle={EMPTY_GRAVEYARD_TIP} />
       ) : (
         <div className="oss-page">
           {overnight.length ? (

@@ -104,7 +104,7 @@ def test_chip_is_18_percent_tint_45_percent_border():
 def test_spec_sentences_are_in_the_copy_verbatim():
     copy = (SRC / "copy.ts").read_text()
     spec = (ROOT / "docs" / "ui-spec.md").read_text().replace("`", "")
-    for const in ("BANNER", "EMPTY_DOCKET", "EMPTY_GRAVEYARD", "YOLO_TIP"):
+    for const in ("BANNER", "EMPTY_DOCKET", "EMPTY_GRAVEYARD", "EMPTY_GRAVEYARD_TIP", "YOLO_TIP"):
         value = re.search(rf"export const {const} = '([^']+)'", copy).group(1)
         assert value in spec, (const, value)
 
