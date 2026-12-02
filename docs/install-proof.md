@@ -71,6 +71,20 @@ Record the approval mode and whether `tool_input.path` was present. The November
 | Auto-approve badge | `<visible when /api/status reports yolo: true; absent when off or on error>` |
 | Disable and re-enable | `<hook store and MCP entry before and after>` |
 
+## The trust dialog, captured on this machine
+
+Not the clean account. This capture is from an isolated Crew home on the development machine, on December 2, 2026, and it is here because the dialog's own text is evidence this page otherwise only describes. The clean-account run replaces it rather than adding to it.
+
+The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route, a clone of the public URL at `12618d0d` installed through Apps, then Manage app sources, then Install from Path.
+
+![The trust dialog named for Ossuary](../assets/install-proof/trust-dialog.png)
+
+The dialog names the app and only the app, lists the three grants (run its own code, keep a program running, run commands), names the two paths the app calls (`/api/status`, `/api/lessons`), records the source as "Local install", and says Kiro Crew has not reviewed the code. Both buttons are recorded: Cancel leaves the app in place and switched off, and the primary button reads "Trust this app and enable".
+
+![Ossuary enabled in the Apps page](../assets/install-proof/enabled.png)
+
+After that button the page reads Enabled, v1.0.0, source Local install. Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*` with the cron; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the gateway's own 3.12.
+
 ## What this page does not prove
 
-It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is a Stop refusal, not a PreToolUse block. A missing row above is left missing rather than filled from memory.
+It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The trust dialog above was captured from an isolated Crew home, which shows the dialog's text and the enable that follows it, not a clean account. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is a Stop refusal, not a PreToolUse block. A missing row above is left missing rather than filled from memory.
