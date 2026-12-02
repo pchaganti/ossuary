@@ -24,7 +24,7 @@ across runs.
 
 ## Install
 
-Paste the command and its output, first line to last. Install from the public git URL, not the checkout folder; a local folder can skip `setup.onInstall` (#10599). A second `app install` for a name that is already there is refused in place, and `app update ossuary` is the path from then on; it keeps `data/`, ledger included. Paste the update, or the refusal and the update that followed it.
+Paste the command and its output, first line to last. Install from the public git URL, not the checkout folder; a local folder can skip `setup.onInstall` (#10599). A second `app install` for a name that is already there is refused with the installed version and a pointer to update in place, and `kirocrew app update ossuary`, with the gateway running, is the path from then on; it keeps `data/`, ledger included. Paste the update, or the refusal and the update that followed it.
 
 ```text
 <kirocrew app install ...>
@@ -90,11 +90,11 @@ Not the clean account. This capture is from an isolated Crew home on the develop
 
 The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route: the checkout installed with `kirocrew app install <path>` into a fresh isolated Crew home, then Enable on its Apps page.
 
-![The trust dialog named for Ossuary](../assets/install-proof/trust-dialog.png)
+![The trust dialog headed Trust “Ossuary” to run its own code?, listing the three grants, the two paths it calls (/api/status and /api/lessons), Source: Local install, and the Cancel and Trust this app and enable buttons](../assets/install-proof/trust-dialog.png)
 
 The dialog names the app and only the app, lists the three grants (run its own code, keep a program running, run commands), names the two paths the app calls (`/api/status`, `/api/lessons`), records the source as "Local install", and says Kiro Crew has not reviewed the code. Both buttons are recorded: Cancel leaves the app in place and switched off, and the primary button reads "Trust this app and enable".
 
-![Ossuary enabled in the Apps page](../assets/install-proof/enabled.png)
+![Ossuary's Apps page, Enabled badge, v1.0.0, Local install, Disable, Sync and Uninstall, above the Permissions, MCP Servers, Resources and Details cards](../assets/install-proof/enabled.png)
 
 After that button the page reads Enabled, v1.0.0, source Local install, with Disable, Sync and Uninstall. The cards below record what the enable registered: Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*`, with `Cron: yes`; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation; Details records the install date, `Origin: Local`, `Resources: Gateway`, `Lifecycle: Gateway` and `Min Kiro Crew: v0.14.0`. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the app's own 3.12.
 
