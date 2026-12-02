@@ -3,7 +3,8 @@
 
 It prints one line per item and exits 1 when any item fails:
   the manifest parses and every path it declares exists;
-  both hook ids are in the Hooks-page store (repair: python3 scripts/register_hooks.py);
+  both hook ids are in the Hooks-page store, their interpreter exists and is the app's own (repair: python3
+  scripts/register_hooks.py);
   the `ossuary:ossuary` entry is in ~/.kiro/agents/kirocrew.json, its command is an interpreter and its last
   argument is an existing mcp/server.py, and that exact command answers initialize and tools/list;
   the hook handler exits 2 on an empty PreToolUse event;
@@ -15,12 +16,14 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import register_hooks as rh  # noqa: E402
+from _interpreter import gateway_python  # noqa: E402
 
 ROOT = rh.APP_ROOT
 FIVE = {"record_claim", "recall_claims", "validate_claim", "supersede_claim", "get_obligations"}
@@ -70,6 +73,29 @@ def hooks() -> None:
             bad(f"hook {hook_id} is not in {path}; repair: python3 scripts/register_hooks.py")
         else:
             ok(f"hook {hook_id} ({h.get('event')}, matcher {h.get('matcher')!r}, enabled {h.get('enabled')}): {h.get('command')}")
+            interpreter(hook_id, h.get("command") or "")
+
+
+def interpreter(hook_id: str, command: str) -> None:
+    """The stored command has to name an executable interpreter, and the app's own when the app is installed.
+
+    The enable step records whatever `python3` resolves to there, so a store written under an older registration
+    names Homebrew's interpreter on this machine. An upgrade can move that path and both hooks then fire nothing,
+    which is silent. Only compared against the app's interpreter when one is found, because a tree that is not
+    installed records the interpreter the enable step itself ran on."""
+    try:
+        exe = shlex.split(command)[0]
+    except (IndexError, ValueError):
+        bad(f"hook {hook_id} has no readable command: {command!r}")
+        return
+    if not os.access(exe, os.X_OK):
+        bad(f"hook {hook_id} names {exe}, which is not an executable; repair: python3 scripts/register_hooks.py")
+        return
+    app = gateway_python()
+    if app and exe != app:
+        bad(f"hook {hook_id} runs on {exe}, not the app's own {app}; repair: python3 scripts/register_hooks.py")
+        return
+    ok(f"hook {hook_id} runs on {exe}" + (" (the app's own)" if app else ""))
 
 
 def mcp() -> None:
