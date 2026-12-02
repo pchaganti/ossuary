@@ -4,6 +4,7 @@
 
 A memory ledger for Kiro agents, installed as a Crew app. It reads the repository, anchors every claim to the commit it was true at, and retires it when the tree stops agreeing.
 
+[Quick start](#quick-start) · [What it does](#what-it-does) · [Recorded replay](replay/index.html) · [Limits](#limits)
 
 Your Kiro agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Ossuary asks it.
 
