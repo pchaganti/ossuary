@@ -32,6 +32,10 @@ tests/test_record_beat.py
 # is addressed to one person rather than to a reader of the repo.
 OWNER-NEXT.md
 
+# The registration dossier. Written for the event, cites the private research workspace, and is addressed to a
+# judge rather than to a reader of the repo.
+Ossuary - Registration Dossier.md
+
 # Build notes: the build runbook, the write-up gaps list, the directions not built, the superseded dossier copy
 # and the prompt set. Process material, kept on this machine.
 build-notes/
