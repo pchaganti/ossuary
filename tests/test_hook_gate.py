@@ -422,7 +422,7 @@ def test_doctor_passes_with_hooks_and_a_resolvable_entry(tmp_path):
     agents.mkdir(parents=True)
     (agents / "kirocrew.json").write_text(json.dumps({"mcpServers": {"ossuary:ossuary": {
         "command": sys.executable, "args": ["-s", str(ROOT / "mcp" / "server.py")]}}}))
-    register_hooks.upsert_hooks(crew / "hooks.json", register_hooks.hook_entries())
+    register_hooks.upsert_hooks(crew / "hooks.json", register_hooks.hook_entries(register_hooks.preferred()))
     env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
                        timeout=60, env=env)
