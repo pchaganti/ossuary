@@ -88,7 +88,7 @@ The dialog names the app and only the app, lists the three grants (run its own c
 
 ![Ossuary enabled in the Apps page](../assets/install-proof/enabled.png)
 
-After that button the page reads Enabled, v1.0.0, source Local install, with Disable, Sync and Uninstall. The cards below record what the enable registered: Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*`, with `Cron: yes`; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation; Details records the install date, `Origin: Local`, `Lifecycle: Gateway` and `Min Kiro Crew: v0.14.0`. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the app's own 3.12.
+After that button the page reads Enabled, v1.0.0, source Local install, with Disable, Sync and Uninstall. The cards below record what the enable registered: Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*`, with `Cron: yes`; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation; Details records the install date, `Origin: Local`, `Resources: Gateway`, `Lifecycle: Gateway` and `Min Kiro Crew: v0.14.0`. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the app's own 3.12.
 
 ## What this page does not prove
 
