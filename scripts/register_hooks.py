@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _interpreter import ensure  # noqa: E402
+from _interpreter import ensure, preferred  # noqa: E402
 
 # Before anything reads sys.executable: a hook command recorded under 3.9.6 would be inert, because the handler
 # imports the backend, which needs 3.11.
@@ -198,7 +198,7 @@ def main() -> int:
         print(f"ossuary: FAIL hook handler missing at {HANDLER}")
         return 1
     try:
-        for hook_id, action in upsert_hooks(hooks_file(), hook_entries()):
+        for hook_id, action in upsert_hooks(hooks_file(), hook_entries(preferred())):
             print(f"ossuary: ok hook {hook_id} {action} in {hooks_file()}")
     except Exception as exc:
         print(f"ossuary: FAIL hooks: {type(exc).__name__}: {exc}")

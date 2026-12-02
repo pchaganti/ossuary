@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 MINIMUM = (3, 11)
 CANDIDATES = ("python3.13", "python3.12", "python3.11", "python3")
@@ -44,6 +45,34 @@ def find_newer(minimum: tuple = MINIMUM) -> str | None:
         if _is_new_enough(exe, minimum):
             return exe
     return None
+
+
+def _version_of(path: Path) -> tuple:
+    """`python3.12` -> (3, 12); [0] when the name carries no digits."""
+    parts = [int(part) for part in path.name.split(".")[1:] if part.isdigit()]
+    return tuple(parts) or (0,)
+
+
+def gateway_python(minimum: tuple = MINIMUM) -> str | None:
+    """The interpreter the app ships: beside the `kirocrew` on PATH, then the bundle's own path.
+
+    A hook recorded against this one cannot go missing while the app is installed. `python3` on PATH can: here it
+    is Homebrew's, which a `brew upgrade` moves out from under a stored command.
+    """
+    cli = shutil.which("kirocrew")
+    if cli:
+        bin_dir = Path(os.path.realpath(cli)).parent
+        for cand in sorted(bin_dir.glob("python3.*"), key=_version_of, reverse=True):
+            if os.access(cand, os.X_OK) and _is_new_enough(str(cand), minimum):
+                return str(cand)
+    if os.access(APP_PYTHON, os.X_OK) and _is_new_enough(APP_PYTHON, minimum):
+        return APP_PYTHON
+    return None
+
+
+def preferred() -> str:
+    """What a hook command should record: the app's interpreter when there is one, else this one."""
+    return gateway_python() or sys.executable
 
 
 def ensure(minimum: tuple = MINIMUM) -> None:

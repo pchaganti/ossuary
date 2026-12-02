@@ -5,6 +5,7 @@ machine with Xcode installed, `python3` there is 3.9.6, so the index died on `St
 hooks were registered against an interpreter that cannot import the handler. These tests pin the choice and the
 order of the call, because a guard that runs after the import guards nothing.
 """
+import sys
 from pathlib import Path
 
 from scripts import _interpreter as li
@@ -23,6 +24,13 @@ def test_the_chosen_interpreter_really_is_new_enough():
     exe = li.find_newer()
     assert exe, "no interpreter on this machine satisfies the backend"
     assert li._is_new_enough(exe, li.MINIMUM)
+
+
+def test_the_recorded_interpreter_is_the_apps_own_when_it_is_installed():
+    """A stored command should name an interpreter the app keeps, not whatever `python3` means on PATH."""
+    app = li.gateway_python()
+    assert li.preferred() == (app or sys.executable)
+    assert li._is_new_enough(li.preferred(), li.MINIMUM)
 
 
 def test_ensure_returns_immediately_on_a_supported_interpreter():
