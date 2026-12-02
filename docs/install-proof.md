@@ -4,7 +4,7 @@ One page a judge can read without running anything. It is filled from a clean ma
 
 ## The claim
 
-Ossuary installs on Kiro Crew 0.14.0 with `git` and a Python 3.11 or newer on `PATH`, enables without an app venv, and registers five MCP tools and two hooks. The first write whose permission event carries a path and has no recall ticket is refused with the exact block string. A write without a path is recorded as a Stop-only refusal.
+Ossuary installs on Kiro Crew 0.14.0 with `git` and a Python 3.11 or newer on `PATH`, enables without an app venv, and registers five MCP tools and two hooks. The first write whose permission event carries a path and has no recall ticket is refused with the exact block string. A write without a path is left to the Stop hook, which refuses once per session and HEAD while a tracked claim has drifted.
 
 ## Environment
 
@@ -33,10 +33,18 @@ Paste the command and its output, first line to last. Install from the public gi
 
 ## Enable
 
-Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chains the indexer. The indexer's line travels in the gateway's enable response under `onEnable`; the 0.14.0 CLI summary prints only the registration counts, so a missing `ossuary: indexed ...` line there means nothing. Confirm indexing from the ledger's claim total, and treat a configured repository that still shows no claims after an enable as an install failure.
+Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chains the indexer. The indexer's line travels in the gateway's enable response under `onEnable`; the 0.14.0 CLI summary prints only the registration counts, so a missing `ossuary: indexed ...` line there means nothing. Confirm indexing from the ledger's claim total, read in the Index section below.
 
 ```text
 <enable output>
+```
+
+## Index
+
+`setup.onEnable` chains the indexer, and the ledger's claim total is the one product of it a judge can see. Read the total after enable and before any chat or probe records a claim, so the number cannot be this page's own writing: `<claim total> claims` for the configured repository, in the run behind this page. A configured repository that still shows zero is an install failure, not a slow index.
+
+```text
+<claim total, and the command or page that read it>
 ```
 
 ## Doctor
@@ -92,4 +100,4 @@ After that button the page reads Enabled, v1.0.0, source Local install, with Dis
 
 ## What this page does not prove
 
-It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The trust dialog above was captured from an isolated Crew home, which shows the dialog's text and the enable that follows it, not a clean account. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is a Stop refusal, not a PreToolUse block. A missing row above is left missing rather than filled from memory.
+It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The trust dialog above was captured from an isolated Crew home, which shows the dialog's text and the enable that follows it, not a clean account. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
