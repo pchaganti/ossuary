@@ -28,6 +28,8 @@ tests/test_assemble_video.py
 tests/test_make_captions.py
 tests/test_record_beat.py
 *.mp4
+# The one video the Pages site embeds. The production cuts and the shot list stay ignored.
+!assets/ossuary-demo.mp4
 *.aiff
 *.wav
 *.srt

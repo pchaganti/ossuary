@@ -1,0 +1,50 @@
+WEBVTT
+
+00:00.600 --> 00:04.408
+Ossuary reads the repository
+and writes down what it asserts.
+
+00:04.408 --> 00:08.216
+One row per definition: the file, the span, the age.
+
+00:08.216 --> 00:10.501
+No agent had to remember anything.
+
+00:10.501 --> 00:13.301
+It indexes itself.
+
+00:14.600 --> 00:18.386
+The agent does normal work.
+
+00:18.386 --> 00:26.715
+It removes mix_stderr,
+a parameter the Click library dropped in 8.2.
+
+00:26.715 --> 00:30.501
+Then it runs the tests.
+
+00:30.501 --> 00:33.301
+One ordinary change.
+
+00:34.600 --> 00:40.375
+The ledger re-read the tree by itself.
+
+00:40.375 --> 00:44.500
+The old belief is retired.
+
+00:44.500 --> 00:47.300
+The check names the commit that retired it.
+
+00:48.600 --> 00:56.500
+The Graveyard is every belief that stopped being true,
+and what replaced it.
+
+00:56.500 --> 00:59.300
+Nothing is deleted; everything is answered.
+
+01:00.600 --> 01:05.400
+A ledger that tells you when your code
+stopped matching what you believed.
+
+01:05.400 --> 01:09.000
+Ossuary. Your repository's memory of itself.

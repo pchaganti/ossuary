@@ -19,7 +19,7 @@ Beliefs are the smaller, harder set, and what the five tools are for. Each recor
 
 No terminal, no tool call, nothing to remember to run. The `Index repository` button exists for the retry, not for the demo.
 
-A recorded session of the earlier belief flow (an agent-recorded belief, a blocked edit, a `STALE` recall) is in [`replay/index.html`](replay/index.html). It is a static transcript of one fixture run and needs no gateway. GitHub Pages serves it at [pchaganti.github.io/ossuary](https://pchaganti.github.io/ossuary/) once the repository is public.
+The 69-second demo and a recorded session of the earlier belief flow (an agent-recorded belief, a blocked edit, a `STALE` recall) are at [pchaganti.github.io/ossuary](https://pchaganti.github.io/ossuary/). The replay is a static transcript of one fixture run and needs no gateway.
 
 ## What it does
 

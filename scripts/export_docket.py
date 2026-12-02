@@ -267,7 +267,7 @@ def render_page(docket_md: str, session: str) -> str:
 <h2>Limits</h2>
 <p>This is one run on one machine over one synthetic repository. Two seeds produced identical store bytes on that machine. Timestamps in the transcript come from the seed's fixed clock, so they are not the date of the recording. The page shows what the engine reported for this history. It shows nothing about a repository of your own.</p>
 <footer>
-<p><a href="{INSTALL_URL}">Install the app</a> · <a href="{REPO_URL}">Source repository</a></p>
+<p><a href="../index.html">Overview and demo</a> · <a href="{INSTALL_URL}">Install the app</a> · <a href="{REPO_URL}">Source repository</a></p>
 <p>Regenerate with <code>python3 scripts/seed_replay.py --session</code>, then <code>python3 scripts/export_docket.py --page</code>.</p>
 </footer>
 </main>
