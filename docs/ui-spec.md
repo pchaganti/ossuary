@@ -190,4 +190,4 @@ Still open, and each is a check rather than a design decision:
 
 Each answer either confirms a value above or replaces one. None of them change the layout.
 
-The runnable form of these checks, with one journal mark per result, is `docs/ui-acceptance-checks.md`.
+The runnable form of these checks, with one mark per result, is `docs/ui-acceptance-checks.md`.

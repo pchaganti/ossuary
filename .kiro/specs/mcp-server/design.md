@@ -1,5 +1,5 @@
 # MCP server: design
-Companion to [requirements.md](requirements.md). Section numbers are cited by the tests and the journal.
+Companion to [requirements.md](requirements.md). Section numbers are cited by the tests.
 
 ## 1. Layout
 | File | Owns |
