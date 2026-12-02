@@ -1,5 +1,3 @@
-<!-- Draft, November 18, 2026. Top rewritten November 22 after the Docket rendered. Replace every <...> before December 3, and delete this comment. -->
-
 # Ossuary
 
 <img src="assets/icon.png" alt="Ossuary icon" width="128">
@@ -64,7 +62,7 @@ Verify the install and the tools in one command:
 
 ```bash
 python3 scripts/doctor.py
-<paste the tools/list output or scripts/verify_mcp_registration.py output, December 2>
+python3 scripts/verify_mcp_registration.py
 ```
 
 Then the two things worth doing first:
@@ -82,6 +80,7 @@ edit that file without recalling it        -> the gate blocks, or Stop refuses w
 recall the claim again                     -> state first, then the text
 ```
 
+The clean-account install proof belongs on [`docs/install-proof.md`](docs/install-proof.md), with the doctor output and the first gate refusal pasted rather than summarised.
 
 ## What you see
 
@@ -108,9 +107,6 @@ No graph view. Three surfaces, and the inspector is where the evidence lives.
 | UI surfaces | Docket panel tab, Graveyard page at `/apps/ossuary`, file-menu item, review-count badge, gated chat launcher |
 | Property-based tests | `tests/properties/` |
 | Power | `power/plugin.json` |
-| Surface comparison | `docs/kiro-surfaces.md` |
-
-The longer write-up is `<link, December 3>`.
 
 ## Limits, stated here rather than discovered later
 

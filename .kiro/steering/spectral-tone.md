@@ -7,7 +7,7 @@ The voice rules for UI copy, docs and commit messages, so the repository reads a
 
 1. Write plain declaratives, one idea per sentence. Machine-sounding prose is noticed before the idea is. Owner: the tone rules in the build notes.
 2. Write no em dash in new prose, and use an en dash for ranges. The only em dash the repository adds is the one inside the gate's deny string. Enforced by `scripts/check_docs.py` against a frozen baseline.
-3. Avoid "fusing X with Y", two-adjective pairs and "not X but Y" constructions. They are the patterns that mark text as generated. Owner: the [write-up](../../docs/write-up.md) checklist.
+3. Avoid "fusing X with Y", two-adjective pairs and "not X but Y" constructions. They are the patterns that mark text as generated. Owner: the submission write-up checklist.
 4. Use no exclamation mark, and none of "seamless", "powerful" or "revolutionary". They claim a quality the evidence has not shown. Enforced by `scripts/check_docs.py`.
 5. Name a state by its word, in copy and in code comments: `VALID`, `STALE`, `REFUTED`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `GONE`, `QUARANTINED`. Colour and synonyms drop out of low-contrast views and screen readers. Owner: [UI spec section 7](../../docs/ui-spec.md).
 6. Write error copy that says what failed, where, and what to do next. The Docket's banner is the model: "Cannot reach the Ossuary routes. Last known states are shown with their timestamps." Owner: [UI spec](../../docs/ui-spec.md).
