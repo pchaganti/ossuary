@@ -63,7 +63,7 @@ The tool refuses an empty `anchors` list, although the store would accept it and
 
 **Question 1, the read-back.** In KiroCrew 0.13.0 the host writes the entry as `{app_name}:{server_name}` (`kiro_crew/apps/bridges_mcp.py:1023`) and `registered_app_mcp_servers()` is defined at line 1104 of the same file. Neither has run against this app, because no manifest exists. The script run against the real `~/.kiro/agents/kirocrew.json` is expected to report that no registration exists, and the journal records its output.
 
-**Question 4, names and collisions.** The only observed form is from the 2026-11-19 probe in `docs/kiro-journal.md`: `@kc5-probe:kc5/probe_alpha`, which is `@<app>:<server>/<tool>`. An agent therefore sees `@ossuary:ossuary/recall_claims`, and a second server exposing the same tool name would carry its own prefix. The agent files in `agents/` use this form, and the first chat after enable settles it.
+**Question 4, names and collisions.** The only observed form is from the 2026-11-19 probe, recorded in the build notes: `@kc5-probe:kc5/probe_alpha`, which is `@<app>:<server>/<tool>`. An agent therefore sees `@ossuary:ossuary/recall_claims`, and a second server exposing the same tool name would carry its own prefix. The agent files in `agents/` use this form, and the first chat after enable settles it.
 
 ## 8. Limits and measured numbers
 - **Uncommitted edits.** `get_obligations` reports the docket of the last check, and checks read `HEAD`. An agent that has edited a file and not committed sees no new obligation for it. This follows validity R12.8 and is the main limit on "settle each entry before done".

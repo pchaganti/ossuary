@@ -2,7 +2,7 @@
 
 Written November 18, 2026, for the November 23 to 26 window. `docs/ui-spec.md` is the authority on what a person sees; this page is how Kiro proves the screens match it without asking anyone to judge a mood.
 
-Every check is one line in `docs/kiro-journal.md` with one of three marks: **PASS** (the command or observation produced the stated result), **FAIL** (it did not, with the actual output), **BLOCKED** (it could not run, with the reason). "Looks right" is not a mark. Four checks need eyes, and they are marked OBSERVED in section E, because a shell cannot see a layout.
+Every check is one line in the build notes, with one of three marks: **PASS** (the command or observation produced the stated result), **FAIL** (it did not, with the actual output), **BLOCKED** (it could not run, with the reason). "Looks right" is not a mark. Four checks need eyes, and they are marked OBSERVED in section E, because a shell cannot see a layout.
 
 The only instrumentation these checks require is one attribute per surface root: `data-ossuary="docket"`, `"inspector"`, `"graveyard"`. Add it once, keep it in the shipped build, and do not use it to style anything.
 
