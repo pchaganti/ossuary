@@ -34,7 +34,7 @@ backend/trace_store.py
 
 ## 3. Connection and location
 
-`data_dir_for(file, levels=1)` returns `Path(file).resolve().parents[levels - 1].parent / "data"`, that is the real path of `<app root>/data` for a file that sits `levels` directories below the app root. The gateway passes `ctx.data_dir` instead. `store_path(data_dir)` is `data_dir / "ledger" / "ossuary.db"`. `ledger/` is a plain directory. The store is not placed under `agentReadOnlyDirs`, because that fence would seal it for the MCP server as well (dossier 10.2). The append-only triggers are the whole of the enforcement, and `verify_integrity` is the only thing that notices a write that bypasses them.
+`data_dir_for(file, levels=1)` returns `Path(file).resolve().parents[levels - 1].parent / "data"`, that is the real path of `<app root>/data` for a file that sits `levels` directories below the app root. The gateway passes `ctx.data_dir` instead. `store_path(data_dir)` is `data_dir / "ledger" / "ossuary.db"`. `ledger/` is a plain directory. The store is not placed under `agentReadOnlyDirs`, because that fence would seal it for the MCP server as well. The append-only triggers are the whole of the enforcement, and `verify_integrity` is the only thing that notices a write that bypasses them.
 
 `open_store(data_dir, *, busy_timeout_ms=5000)` does this, in order:
 
@@ -220,7 +220,7 @@ Pure. No clock, no file, no random source, no database.
 5. Row: `state` as above. For `QUARANTINED`, `check_id` is NULL and `since` is `written_at`. Otherwise `check_id` is the speaking check's id (NULL if none) and `since` is that check's `checked_at`, or `written_at` if there is none.
 6. Sort by `claim_id` and return.
 
-The resulting precedence is `QUARANTINED` > `SUPERSEDED` > `CONTRADICTED` > `GONE` > `REFUTED` > `STALE` > `UNVERIFIABLE` > `VALID`, which is the dossier's order. A claim has exactly one speaking check, so ranking between check outcomes never arises; the order matters only between lifecycle, contradiction and outcome, and steps 3 and 4 encode it.
+The resulting precedence is `QUARANTINED` > `SUPERSEDED` > `CONTRADICTED` > `GONE` > `REFUTED` > `STALE` > `UNVERIFIABLE` > `VALID`, which is the order recall-policy R4.7 fixes. A claim has exactly one speaking check, so ranking between check outcomes never arises; the order matters only between lifecycle, contradiction and outcome, and steps 3 and 4 encode it.
 
 Why latest per claim and not a replay of every check: the docket is current state. A replay would fold a sequence of outcomes into the same final outcome, because nothing in the projection depends on earlier checks. The history stays in `checks` for the Inspector. Requirement R10.12 asserts the equivalence as a property so the choice cannot rot silently.
 

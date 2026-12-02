@@ -1,4 +1,4 @@
-# Property suite, dossier section 9
+# Property suite
 
 Nine Hypothesis properties, one file each. Repositories come from `tests/repo_builder.py` and `tests/gitrepo.py`, under `tmp_path`, with fixed commit dates and `GIT_CONFIG_GLOBAL=/dev/null`. No network and no wall clock. `max_examples` is 25, set by `--property-examples`. Every run is derandomized, and every git-touching test has `deadline=None`.
 

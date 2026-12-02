@@ -2,7 +2,7 @@
 
 Written November 18, 2026. This replaces adjectives with values. Kiro implements from this page, and the UI window on November 23 starts from it rather than from a mood. Everything here is at the level of layout, tokens and states, because that is the level at which "technical proof of concept" and "complete product" differ.
 
-Supersedes nothing. The dossier remains the authority on behaviour; this page is the authority on what a person sees.
+Supersedes nothing. The specs remain the authority on behaviour; this page is the authority on what a person sees.
 
 ## 1. The frame
 
@@ -12,7 +12,7 @@ Checked against the App Kit docs on November 18. Each surface maps to a seam the
 
 - The **Docket** is the `contributes.panelTabs` module beside the chat, one of the eight tabs an app may add, mounted only while the app is enabled. It is never a page.
 - The **Evidence Inspector** is a view inside the Docket module, opened from a row. Crew routes do not reach inside a panel tab, so this is component state and not a URL.
-- The **Graveyard** is the `ui.pages` route in §10.3 of the dossier (`/apps/ossuary`). A page is the only seam that gives a surface a URL, and the only one where `useNavBadge` can carry a count.
+- The **Graveyard** is the `ui.pages` route declared in `app.json` (`/apps/ossuary`). A page is the only seam that gives a surface a URL, and the only one where `useNavBadge` can carry a count.
 
 ## 2. Tokens
 

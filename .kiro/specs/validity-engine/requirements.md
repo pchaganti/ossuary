@@ -334,7 +334,7 @@ The builder that creates these is deferred to the MCP server spec. Each history 
 
 ## Properties
 
-Properties 1, 3, 5 and 7 are numbered as in the dossier (section 9). V1 to V5 are local to this spec.
+Properties 1, 3, 5 and 7 are numbered as in the property suite (`tests/properties/`). V1 to V5 are local to this spec.
 
 | Property | Statement | Requirements |
 | --- | --- | --- |

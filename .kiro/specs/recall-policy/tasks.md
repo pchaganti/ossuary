@@ -23,7 +23,7 @@ One task per commit, after every trace-store and validity-engine task is done. R
   - Requirements: R15, R16.
 
 - [x] 5. `scripts/ossuary_cli.py`
-  - Stdlib `argparse` with subcommands `record`, `validate` and `recall`. Each calls the functions the MCP tools will call (`trace_store.record_claim` with `validity.checker_for`, `validity.check_claim`, `recall.recall_claims`) and prints the JSON the tool will return, so the kill gate can be driven from a terminal. The MCP server spec does not exist yet, so the `record` and `validate` output shapes follow dossier section 8 (`{claim_id, state}` and `{state, drift[], checked_at}`) and are an assumption.
+  - Stdlib `argparse` with subcommands `record`, `validate` and `recall`. Each calls the functions the MCP tools will call (`trace_store.record_claim` with `validity.checker_for`, `validity.check_claim`, `recall.recall_claims`) and prints the JSON the tool will return, so the kill gate can be driven from a terminal. The MCP server spec does not exist yet, so the `record` and `validate` output shapes (`{claim_id, state}` and `{state, drift[], checked_at}`) are an assumption.
   - Tests: `tests/test_cli.py` (each subcommand against a generated repository, exit codes, the JSON on standard output).
   - Requirements: none. Depends on tasks 1 to 4 here and on every task in the other two plans.
 

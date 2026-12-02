@@ -300,7 +300,7 @@ Acceptance criteria:
 
 ## Property tests named in this spec
 
-Properties 3, 4, 8 and 9 are numbered as in the dossier (section 9). Properties S1 to S7 are local to this spec.
+Properties 3, 4, 8 and 9 are numbered as in the property suite (`tests/properties/`). Properties S1 to S7 are local to this spec.
 
 | Property | Statement | Requirement |
 | --- | --- | --- |

@@ -26,7 +26,7 @@ User story: As the host, I want a server I can spawn from any directory and talk
 3. WHEN a line is not JSON THEN the reply SHALL be a -32700 error with a null id, and the next line SHALL be served. *(same test)*
 
 ### R3. Surface
-1. WHEN `tools/list` is called THEN it SHALL return exactly `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim` and `get_obligations`, each with an input schema that has `additionalProperties: false`, and the required and allowed argument names of dossier section 8. *(`test_tools_list_is_exactly_five_and_schemas_match_the_table`, `test_schema_module_names_five_tools_in_one_place`)*
+1. WHEN `tools/list` is called THEN it SHALL return exactly `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim` and `get_obligations`, each with an input schema that has `additionalProperties: false`, and the required and allowed argument names that `mcp/schemas.py` declares. *(`test_tools_list_is_exactly_five_and_schemas_match_the_table`, `test_schema_module_names_five_tools_in_one_place`)*
 2. WHEN `tools/call` names any other tool THEN the reply SHALL be a -32602 error. *(`test_server_keeps_serving_after_a_bad_request`)*
 
 ### R4. Validation and errors

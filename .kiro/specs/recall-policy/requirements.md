@@ -318,7 +318,7 @@ The builder is deferred to the MCP server spec. Histories H1 to H19 are defined 
 
 ## Properties
 
-Properties 2, 3, 6, 8 and 9 are numbered as in the dossier (section 9). RP1 to RP5 are local to this spec.
+Properties 2, 3, 6, 8 and 9 are numbered as in the property suite (`tests/properties/`). RP1 to RP5 are local to this spec.
 
 | Property | Statement | Requirements |
 | --- | --- | --- |

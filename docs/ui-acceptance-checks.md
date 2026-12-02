@@ -231,4 +231,4 @@ These four are the ones a command cannot answer. Mark them OBSERVED with who loo
 
 Done means all of A and B pass, every C row is marked, D is marked, and E has four observations. Journal line format: `UI A3 PASS 0 violations`, `UI C never-checked PASS`, `UI E2 OBSERVED shell leaks .btn`.
 
-If November 26 arrives early, the cut order is the one in dossier §13: the Cmd+K row, then the file-menu item, then the audit mirror. The hooks, the manifest and the Evidence Inspector stay. A cut surface is marked CUT in the journal, not deleted from this file, so the write-up can say what was dropped and why.
+If November 26 arrives early, the cut order is the one in the build notes: the Cmd+K row, then the file-menu item, then the audit mirror. The hooks, the manifest and the Evidence Inspector stay. A cut surface is marked CUT in the journal, not deleted from this file, so the write-up can say what was dropped and why.

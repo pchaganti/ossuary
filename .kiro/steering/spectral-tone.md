@@ -5,7 +5,7 @@ inclusion: always
 
 The voice rules for UI copy, docs and commit messages, so the repository reads as one author with nothing to hide.
 
-1. Write plain declaratives, one idea per sentence. Machine-sounding prose is noticed before the idea is. Owner: the prose paragraph in the dossier.
+1. Write plain declaratives, one idea per sentence. Machine-sounding prose is noticed before the idea is. Owner: the tone rules in the build notes.
 2. Write no em dash in new prose, and use an en dash for ranges. The only em dash the repository adds is the one inside the gate's deny string. Enforced by `scripts/check_docs.py` against a frozen baseline.
 3. Avoid "fusing X with Y", two-adjective pairs and "not X but Y" constructions. They are the patterns that mark text as generated. Owner: the [write-up](../../docs/write-up.md) checklist.
 4. Use no exclamation mark, and none of "seamless", "powerful" or "revolutionary". They claim a quality the evidence has not shown. Enforced by `scripts/check_docs.py`.
