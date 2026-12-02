@@ -428,3 +428,29 @@ def test_doctor_passes_with_hooks_and_a_resolvable_entry(tmp_path):
                        timeout=60, env=env)
     assert p.returncode == 0, p.stdout
     assert "MCP server ossuary answered from /tmp with 5 tools" in p.stdout
+
+
+def test_doctor_notes_a_claim_anchored_in_build_output(tmp_path):
+    """The index skips `dist/` now, and the append-only store keeps what was written before that rule.
+
+    The note is how an operator learns that the two bundle rows in the Docket are history, not a live defect, and
+    that only a rebuilt ledger removes them.
+    """
+    crew = tmp_path / "crew"
+    app = crew / "apps" / "ossuary"
+    (app / "data").mkdir(parents=True)
+    (app / "app.json").write_text(json.dumps({"name": "ossuary"}))
+    conn = trace_store.open_store(app / "data")
+    try:
+        with trace_store.write_txn(conn) as tx:
+            tx.insert_claim(trace_store.PreparedClaim(
+                repo_id="/tmp/repo", subject="bundle", predicate="lives in", object="ui/dist/bundle.mjs:1-2",
+                author_agent="index", commit_sha="0" * 40, scope_paths=("ui/dist/bundle.mjs",),
+                anchors=(trace_store.PreparedAnchor("path_blob", path="ui/dist/bundle.mjs", blob_sha="0" * 40),)))
+    finally:
+        conn.close()
+    env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       timeout=120, env=env)
+    assert "anchor a file under dist/, which the index skips now" in p.stdout, p.stdout[-1500:]
+    assert "1 claim(s)" in p.stdout

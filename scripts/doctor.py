@@ -8,7 +8,9 @@ It prints one line per item and exits 1 when any item fails:
   the `ossuary:ossuary` entry is in ~/.kiro/agents/kirocrew.json, its command is an interpreter and its last
   argument is an existing mcp/server.py, and that exact command answers initialize and tools/list;
   the hook handler exits 2 on an empty PreToolUse event;
-  the cron's script target exists and defines run(ctx), and the runtime config path it reads is named.
+  the cron's script target exists and defines run(ctx), and the runtime config path it reads is named;
+  no claim in the ledger anchors a file under a `dist/` directory, which the index skips as build output and the
+  append-only store cannot drop.
 KiroCrew 0.13.0's own doctor does not name a dropped MCP server (#38427); this one does.
 """
 from __future__ import annotations
@@ -17,6 +19,7 @@ import ast
 import json
 import os
 import shlex
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -181,6 +184,33 @@ def cron(m: dict | None) -> None:
         print(f"note  {cfg} is absent ({which}): repoPath is unset, so the gate passes every write until it is set")
 
 
+def bundles(m: dict | None) -> None:
+    """Claims anchored in build output, which the index no longer writes.
+
+    `dist/` is generated code, so a claim about a file there is noise in the Docket. The store is append-only, which
+    means a claim written before that rule cannot be deleted: a rebuilt ledger is the only way to drop it."""
+    data, which = data_dir(m)
+    db = data / "ledger" / "ossuary.db"
+    if not db.is_file():
+        return
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            n = conn.execute(
+                "SELECT COUNT(*) FROM claims c JOIN anchors a ON a.claim_id = c.claim_id "
+                "WHERE a.kind = 'path_blob' AND (a.path LIKE 'dist/%' OR a.path LIKE '%/dist/%')").fetchone()[0]
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        bad(f"ledger {db} could not be read: {exc}")
+        return
+    if n:
+        print(f"note  {n} claim(s) in {db} ({which}) anchor a file under dist/, which the index skips now; "
+              f"the store is append-only, so only a rebuilt ledger drops them")
+    else:
+        ok(f"no claim in {db} ({which}) anchors build output")
+
+
 def main() -> int:
     print(f"ossuary doctor: app root {ROOT}, python {sys.version.split()[0]}")
     m = manifest()
@@ -188,6 +218,7 @@ def main() -> int:
     mcp()
     gate()
     cron(m)
+    bundles(m)
     pid = rh.gateway_pid()
     print(f"note  gateway {'running, pid ' + str(pid) if pid else 'not running'}")
     print(f"{'FAIL' if problems else 'ok'}    {len(problems)} problem(s)")
