@@ -5,6 +5,8 @@ out/
 *.mov
 *.m4a
 *.db
+data/ledger/*.db-wal
+data/ledger/*.db-shm
 data/config.json
 # The obituary the app writes into the repository it audits, when repoPath points at this tree. Output, not source.
 memory/OBITUARY.md
