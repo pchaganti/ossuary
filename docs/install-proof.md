@@ -49,7 +49,7 @@ Paste the enable output, including the trust dialog result and any warning. A wa
 
 ## Doctor
 
-`scripts/doctor.py` is stdlib-only. It prints the manifest paths, both hook ids, the `ossuary:ossuary` MCP entry, the resolved command and server operand, and the handler's fail-closed exit code. The installed 0.14.0 entry stores the bundled Python 3.12 with `-s` and an absolute launcher path, and the command line prints that resolved command and server operand. Paste the whole output.
+`scripts/doctor.py` is stdlib-only. It checks the manifest's declared paths and prints each hook id, the `ossuary:ossuary` MCP entry, the resolved command and server operand, and the handler's fail-closed exit code. The installed 0.14.0 entry stores the bundled Python 3.12 with `-s` and an absolute launcher path, and the command line prints that resolved command and server operand. Paste the whole output.
 
 ```text
 <python3 scripts/doctor.py output>
