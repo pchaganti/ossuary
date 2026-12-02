@@ -97,4 +97,4 @@ Apache-2.0, see `LICENSE`.
 
 The fixture under `fixtures/drift-lab` is purpose-built for the demo, materialised from committed source by `scripts/make_fixture.py`. The closest prior work is MemTrace (arXiv 2610.04838), a research harness; the difference here is the product surface and the enforced recall envelope, not the anchor taxonomy.
 
-The planning material predates the implementation. Seed commit `75d99a3` holds the five planning documents written before the build, and `ee9a071` adds the first README and install proof page. Every commit after those two is build work.
+The planning material predates the implementation. Seed commit `d594589` holds the five planning documents written before the build, and `bd26c36` adds the first README and install proof page. Every commit after those two is build work.
