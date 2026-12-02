@@ -184,6 +184,41 @@ def cron(m: dict | None) -> None:
         print(f"note  {cfg} is absent ({which}): repoPath is unset, so the gate passes every write until it is set")
 
 
+def claims(m: dict | None) -> None:
+    """A configured repository whose ledger is empty means the enable's indexer never ran.
+
+    `setup.onEnable` chains the indexer, so an enable on a configured repository leaves claims behind. The 0.14.0 CLI
+    enable prints only registration counts, not the indexer's line, so this count is the check that the index step
+    actually happened."""
+    data, which = data_dir(m)
+    cfg = data / "config.json"
+    if not cfg.is_file():
+        return
+    try:
+        repo = json.loads(cfg.read_text(encoding="utf-8")).get("repoPath")
+    except ValueError:
+        return  # cron() already reports the file that does not parse
+    if not repo:
+        return
+    db = data / "ledger" / "ossuary.db"
+    if not db.is_file():
+        bad(f"repoPath is {repo!r} but {db} is absent ({which}): the enable's indexer never ran")
+        return
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            n = conn.execute("SELECT COUNT(*) FROM claims").fetchone()[0]
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        bad(f"ledger {db} could not be read: {exc}")
+        return
+    if n:
+        ok(f"ledger at {db} ({which}) holds {n} claim(s) for repoPath {repo!r}")
+    else:
+        bad(f"repoPath is {repo!r} but the ledger at {db} ({which}) holds no claims: the enable's indexer failed")
+
+
 def bundles(m: dict | None) -> None:
     """Claims anchored in build output, which the index no longer writes.
 
@@ -218,6 +253,7 @@ def main() -> int:
     mcp()
     gate()
     cron(m)
+    claims(m)
     bundles(m)
     pid = rh.gateway_pid()
     print(f"note  gateway {'running, pid ' + str(pid) if pid else 'not running'}")

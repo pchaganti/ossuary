@@ -389,6 +389,47 @@ def test_store_level_a_write_blocks_and_a_read_passes_and_a_matcher_that_misses_
 
 
 # ---- the doctor ----------------------------------------------------------------------------------
+def _indexed_claim(app, path):
+    """One claim of the shape the indexer writes, so a configured repository reads as indexed."""
+    conn = trace_store.open_store(app / "data")
+    try:
+        with trace_store.write_txn(conn) as tx:
+            tx.insert_claim(trace_store.PreparedClaim(
+                repo_id="/tmp/installed-repo", subject=path, predicate="lives in", object=f"{path}:1-1",
+                author_agent="index", commit_sha="0" * 40, scope_paths=(path,),
+                anchors=(trace_store.PreparedAnchor("path_blob", path=path, blob_sha="0" * 40),)))
+    finally:
+        conn.close()
+
+
+def test_doctor_fails_when_a_configured_repository_has_no_claims(tmp_path):
+    """The CLI enable prints no indexer line, so the claim count is the proof that onEnable indexed."""
+    crew = tmp_path / "crew"
+    app = crew / "apps" / "ossuary"
+    (app / "data").mkdir(parents=True)
+    (app / "app.json").write_text(json.dumps({"name": "ossuary"}))
+    (app / "data" / "config.json").write_text(json.dumps({"repoPath": "/tmp/empty-repo"}))
+    trace_store.open_store(app / "data").close()
+    env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=env, timeout=120)
+    assert p.returncode == 1, p.stdout[-1500:]
+    assert "holds no claims: the enable's indexer failed" in p.stdout, p.stdout[-1500:]
+
+
+def test_doctor_fails_when_a_configured_repository_has_no_ledger(tmp_path):
+    crew = tmp_path / "crew"
+    app = crew / "apps" / "ossuary"
+    (app / "data").mkdir(parents=True)
+    (app / "app.json").write_text(json.dumps({"name": "ossuary"}))
+    (app / "data" / "config.json").write_text(json.dumps({"repoPath": "/tmp/unindexed-repo"}))
+    env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=env, timeout=120)
+    assert p.returncode == 1, p.stdout[-1500:]
+    assert "the enable's indexer never ran" in p.stdout, p.stdout[-1500:]
+
+
 def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_path):
     """The doctor is run from a source tree but inspects the app the gateway registered.
 
@@ -399,6 +440,7 @@ def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_pa
     (app / "data").mkdir(parents=True)
     (app / "app.json").write_text(json.dumps({"name": "ossuary"}))
     (app / "data" / "config.json").write_text(json.dumps({"repoPath": "/tmp/installed-repo"}))
+    _indexed_claim(app, "a.py")
     env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
                        env=env, timeout=120)

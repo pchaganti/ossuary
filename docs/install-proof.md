@@ -11,11 +11,16 @@ Ossuary installs on Kiro Crew 0.14.0 with `git` and a Python 3.11 or newer on `P
 | Item | Recorded value |
 | --- | --- |
 | Date and machine | `<date, clean account or second machine>` |
-| Kiro Crew CLI | `<output of kirocrew --version>` |
-| Gateway version | `<version on the dashboard footer; this is the one the floor is checked against, not the CLI>` |
-| Gateway Python | `<version from the enable output or doctor>` |
+| Kiro Crew CLI | `kirocrew 0.14.0` |
+| Gateway version | `0.14.0`, the one the floor is checked against, not the CLI's |
+| Gateway Python | `Python 3.12.16`, the version the hooks and the MCP server run on |
 | Shell Python | `<output of python3 -V, and the 3.11+ the lifecycle scripts re-exec into>` |
 | Install source | `<public repo URL and commit>` |
+
+The three versions in the middle are properties of the 0.14.0 build, the same on
+any machine that runs it; the date, the shell Python and the install source come
+from the run that fills this page. Paste the table from one run, never assembled
+across runs.
 
 ## Install
 
@@ -28,7 +33,7 @@ Paste the command and its output, first line to last. Install from the public gi
 
 ## Enable
 
-Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chained the indexer, so the enable output ends with an `ossuary: indexed ...` line on a configured repository; a missing line is an install failure, not a slow start.
+Paste the enable output, including the trust dialog result and any warning. A warning is recorded, not edited out. Enable while the gateway is running, from the dashboard App Store or with `kirocrew app enable`: 0.14.0 runs `setup.onEnable` on both paths when the gateway is reachable. A bare CLI enable with no gateway records the app but skips the script and does not replay it at boot. `setup.onEnable` chains the indexer. The indexer's line travels in the gateway's enable response under `onEnable`; the 0.14.0 CLI summary prints only the registration counts, so a missing `ossuary: indexed ...` line there means nothing. Confirm indexing from the ledger's claim total, and treat a configured repository that still shows no claims after an enable as an install failure.
 
 ```text
 <enable output>
@@ -36,7 +41,7 @@ Paste the enable output, including the trust dialog result and any warning. A wa
 
 ## Doctor
 
-`scripts/doctor.py` is stdlib-only. It prints the manifest paths, both hook ids, the `ossuary:ossuary` MCP entry, the resolved command and server operand, and the handler's fail-closed exit code. The November 19 probe showed the host stores the bundled Python 3.12 with `-s` and an absolute launcher path; that resolved shape is expected. Paste the whole output.
+`scripts/doctor.py` is stdlib-only. It prints the manifest paths, both hook ids, the `ossuary:ossuary` MCP entry, the resolved command and server operand, and the handler's fail-closed exit code. The installed 0.14.0 entry stores the bundled Python 3.12 with `-s` and an absolute launcher path, and the command line prints that resolved command and server operand. Paste the whole output.
 
 ```text
 <python3 scripts/doctor.py output>
@@ -60,7 +65,7 @@ Paste the exact refusal. The path and commit vary; the prefix and the instructio
 <BLOCKED: no recall for ... at ... - call recall_claims first>
 ```
 
-Record the approval mode and whether `tool_input.path` was present. The November 19 probe saw a live `tool_name: Write File` with `tool_input.path` and `tool_input.text`, and the block landed before any approval card. The same hook blocked under `--approval yolo`, under `interactive`, and on a slot whose `trust` read `true` immediately before the send. A call run by another harness outside the Gateway is outside this gate. If the path was absent, this is a Stop refusal, not a PreToolUse block; label it that way.
+Record the approval mode and whether `tool_input.path` was present. The November 19 probe saw a live `tool_name: Write File` with `tool_input.path` and `tool_input.text`, and the block landed before any approval card. The same hook blocked under `--approval yolo`, under `interactive`, and on a slot whose `trust` read `true` before and after the blocked turn. A call run by another harness outside the Gateway is outside this gate. If the path was absent, this is a Stop refusal, not a PreToolUse block; label it that way.
 
 ## The surfaces
 
@@ -71,11 +76,11 @@ Record the approval mode and whether `tool_input.path` was present. The November
 | Auto-approve badge | `<visible when /api/status reports yolo: true; absent when off or on error>` |
 | Disable and re-enable | `<hook store and MCP entry before and after>` |
 
-## The trust dialog, captured on this machine
+## Appendix: the trust dialog, captured on this machine
 
 Not the clean account. This capture is from an isolated Crew home on the development machine, on December 2, 2026, and it is here because the dialog's own text is evidence this page otherwise only describes. The clean-account run replaces it rather than adding to it.
 
-The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route, a clone of the public URL at `f343b49` installed through Apps, then Manage app sources, then Install from Path.
+The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route: the checkout installed with `kirocrew app install <path>` into a fresh isolated Crew home, then Enable on its Apps page.
 
 ![The trust dialog named for Ossuary](../assets/install-proof/trust-dialog.png)
 
@@ -83,7 +88,7 @@ The dialog names the app and only the app, lists the three grants (run its own c
 
 ![Ossuary enabled in the Apps page](../assets/install-proof/enabled.png)
 
-After that button the page reads Enabled, v1.0.0, source Local install. Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*` with the cron; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the gateway's own 3.12.
+After that button the page reads Enabled, v1.0.0, source Local install, with Disable, Sync and Uninstall. The cards below record what the enable registered: Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*`, with `Cron: yes`; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation; Details records the install date, `Origin: Local`, `Lifecycle: Gateway` and `Min Kiro Crew: v0.14.0`. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the app's own 3.12.
 
 ## What this page does not prove
 
