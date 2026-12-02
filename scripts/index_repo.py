@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""setup.onEnable's second step: seed the Docket from the repository. Standard library, git and the app only.
+"""setup.onEnable's first step: seed the Docket from the repository. Standard library, git and the app only.
 
   python3 scripts/index_repo.py                  index the configured repository, print the counts
   python3 scripts/index_repo.py --data-dir D     the same, against another app data directory

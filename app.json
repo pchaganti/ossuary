@@ -52,7 +52,7 @@
   },
   "setup": {
     "onInstall": "test -f ui/dist/index.mjs || (cd ui && npm install && npm run build)",
-    "onEnable": "python3 scripts/register_hooks.py && (python3 scripts/index_repo.py || true)",
+    "onEnable": "python3 scripts/index_repo.py; python3 scripts/register_hooks.py",
     "onEnableTimeout": 300,
     "onDisable": "python3 scripts/unregister_hooks.py",
     "configSchema": {
