@@ -75,7 +75,7 @@ Record the approval mode and whether `tool_input.path` was present. The November
 
 Not the clean account. This capture is from an isolated Crew home on the development machine, on December 2, 2026, and it is here because the dialog's own text is evidence this page otherwise only describes. The clean-account run replaces it rather than adding to it.
 
-The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route, a clone of the public URL at `12618d0d` installed through Apps, then Manage app sources, then Install from Path.
+The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route, a clone of the public URL at `f343b49` installed through Apps, then Manage app sources, then Install from Path.
 
 ![The trust dialog named for Ossuary](../assets/install-proof/trust-dialog.png)
 
