@@ -88,7 +88,11 @@ Record the approval mode and whether `tool_input.path` was present. The November
 
 Not the clean account. This capture is from an isolated Crew home on the development machine, on December 2, 2026, and it is here because the dialog's own text is evidence this page otherwise only describes. The clean-account run replaces it rather than adding to it.
 
-The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below." So this is the path route: the checkout installed with `kirocrew app install <path>` into a fresh isolated Crew home, then Enable on its Apps page.
+The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below."
+
+![The Discover page's External Registries dialog, showing the registry-URL warning above the Install from Path field](../assets/install-proof/registry-private-refusal.png)
+
+So this is the path route: the checkout installed with `kirocrew app install <path>` into a fresh isolated Crew home, then Enable on its Apps page.
 
 ![The trust dialog headed Trust “Ossuary” to run its own code?, listing the three grants, the two paths it calls (/api/status and /api/lessons), Source: Local install, and the Cancel and Trust this app and enable buttons](../assets/install-proof/trust-dialog.png)
 
