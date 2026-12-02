@@ -430,6 +430,15 @@ def test_doctor_fails_when_a_configured_repository_has_no_ledger(tmp_path):
     assert "the enable's indexer never ran" in p.stdout, p.stdout[-1500:]
 
 
+def test_onEnable_indexes_before_it_registers_hooks():
+    """A git install carries no data/, so a register-first onEnable fails the doctor's ledger check and aborts
+    the enable before index_repo can run. Path installs hid that by copying their ledger along."""
+    setup = json.loads((ROOT / "app.json").read_text(encoding="utf-8"))["setup"]
+    cmd = setup["onEnable"]
+    assert "index_repo.py" in cmd and "register_hooks.py" in cmd
+    assert cmd.index("index_repo.py") < cmd.index("register_hooks.py"), cmd
+
+
 def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_path):
     """The doctor is run from a source tree but inspects the app the gateway registered.
 
