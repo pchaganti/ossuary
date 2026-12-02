@@ -50,8 +50,9 @@ is what this was checked on). A gateway below the floor refuses the install with
    `data/config.json` survive it. Take a copy of `data/ledger/` first if the ledger matters to you; the store is
    append-only, and a copy is the only way back from a bad write.
 
-   The local form takes the directory as it is on disk, uncommitted changes included, which is what you want
-   while iterating and not what a judge should get. A local-folder install can skip `setup.onInstall`; the
+   The local form takes the directory as it is on disk, uncommitted changes and ignored directories included,
+   which is what you want while iterating and not what a judge should get: anything you keep out of git in that
+   tree is installed with it. A local-folder install can skip `setup.onInstall`; the
    committed `ui/dist/` bundles are the fallback, and they are what the demo runs.
 
 2. **Enable** it while the gateway is running, from the dashboard's App Store or with `kirocrew app enable`, and confirm the trust dialog. Third-party apps ship disabled. A bare CLI enable with no gateway records the app as enabled but skips `setup.onEnable`, and boot does not replay it, so it is not the install path. Enabling registers the five MCP tools and both hooks, and `setup.onEnable` chained the indexer: the Docket fills itself at enable, in about three seconds on a 60-file checkout. Open a new chat after enabling; an MCP server added at enable is not delivered to a chat that is already open (#38582).
