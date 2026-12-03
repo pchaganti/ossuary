@@ -164,6 +164,8 @@ PASS: `media: true` and `transition: 0s`. If the shell does not propagate the me
 
 **Results, second pass, 2026-11-22.** The panel mounts after the permission fix and the Docket loads owner-verified data, so B1 to B4 are runnable; their outputs are still unrecorded.
 
+**Results, third pass, 2026-12-03.** The Docket was seen mounted in the desktop app (a screenshot of the tab, the tagline and live claims), so the mount is settled and only the paste is left. The same queries were run against `/apps/ossuary`, the Graveyard page, which shares `.oss-root` and the selection, focus and reduced-motion rules: at a 380px viewport `.oss-page` and `.oss-root` both measured 380 of 380, so nothing overflows; a selected row showed a 2px left border, the raised background and the same text colour as an unselected one; under `prefers-reduced-motion: reduce` the chip's `transitionDuration` read `0s`. The focus query landed on a host button, so B3 did not exercise the app's own ring and stays unmeasured. B1 to B4 remain BLOCKED on the Docket until those snippets are pasted into its console.
+
 | Check | Mark | Output |
 | --- | --- | --- |
 | A1 | PASS | `29 distinct colours, 0 outside the table` |
@@ -173,10 +175,10 @@ PASS: `media: true` and `transition: 0s`. If the shell does not propagate the me
 | A5 | PASS | `1 1` and `no graph library`, rerun at T05 once `app.json` existed |
 | A6 | PASS | `no spinner` |
 | A7 | PASS | no `overflow-x: auto` and no 380px declaration; `height: 44px` and `min-height: 32px` found in `ui/src/ossuary.css` |
-| B1 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output |
-| B2 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output |
-| B3 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output |
-| B4 | BLOCKED | panel mounts since Nov 22 (Docket owner-verified); paste the snippet against the live panel and record the output. The selector stays `.oss-chip`, because the build carries `data-ossuary` and no other data attribute |
+| B1 | BLOCKED | mount confirmed again 2026-12-03 by screenshot; the page-surface analogue measured 380 of 380 at a 380px viewport, so the overflow rule holds where it can be checked; paste the snippet against the panel to close it |
+| B2 | BLOCKED | mount confirmed again 2026-12-03 by screenshot; the analogue showed a 2px left border, the raised background and an unchanged text colour; paste the snippet against the panel to close it |
+| B3 | BLOCKED | mount confirmed again 2026-12-03 by screenshot; the analogue landed on a host button, so the app's own ring is unmeasured; paste the snippet against the panel to close it |
+| B4 | BLOCKED | mount confirmed again 2026-12-03 by screenshot; the analogue reported `media: true` and `transition: 0s`; paste the snippet against the panel to close it. The selector stays `.oss-chip`, because the build carries `data-ossuary` and no other data attribute |
 
 ## C. State matrix, one recipe each
 
