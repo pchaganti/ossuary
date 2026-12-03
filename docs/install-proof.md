@@ -86,7 +86,7 @@ Record the approval mode and whether `tool_input.path` was present. The November
 
 ## What this page does not prove
 
-It is one machine and one run. The host-shape claims were proved on a disposable probe app; the December 3 run in the appendix proves the install for Ossuary, but not the gate, the panel, the Stop continuation or a clean account. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
+It is one machine and one run. The host-shape claims were proved on a disposable probe app; the December 3 run in the appendix proves the install for Ossuary, and the handler probe at the end of that appendix proves the block, the recall ticket and the Stop refusal at the installed hook entry, though it is not a model turn. The panel, the Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
 
 ## Appendix: installs run on this machine
 
@@ -177,5 +177,115 @@ The dialog names the app and only the app, lists the three grants (run its own c
 ![Ossuary's Apps page, Enabled badge, v1.0.0, Local install, Disable, Sync and Uninstall, above the Permissions, MCP Servers, Resources and Details cards](../assets/install-proof/enabled.png)
 
 After that button the page reads Enabled, v1.0.0, source Local install, with Disable, Sync and Uninstall. The cards below record what the enable registered: Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*`, with `Cron: yes`; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation; Details records the install date, `Origin: Local`, `Resources: Gateway`, `Lifecycle: Gateway` and `Min Kiro Crew: v0.14.0`. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the app's own 3.12.
+
+### December 3, the final check at c2d53e2
+
+Two isolated Crew homes on the development machine, one per install route, each with a gateway on a spare port and no credentials for the repository. The repository audited here is a full clone, because the checkout an install makes is shallow; that limit and its remedy are at the end of this page.
+
+URL install, then enable:
+
+```text
+$ kirocrew app install https://github.com/pchaganti/ossuary.git
+Cloning https://github.com/pchaganti/ossuary.git with your git credentials...
+Cloning into '/private/tmp/judge-final/.kiro/crew/app-git-checkouts/ossuary-k29hpkni'...
+… applying install for /private/tmp/judge-final/.kiro/crew/app-git-checkouts/ossuary-k29hpkni through the running gateway (may take up to 5 minutes)
+   Fetched ossuary at c2d53e2ceef9 into /private/tmp/judge-final/.kiro/crew/app-git-checkouts/ossuary-k29hpkni
+✅ installed ossuary v1.0.0
+   Decided by the running gateway, Kiro Crew 0.14.0.
+
+   Run: kirocrew app enable ossuary
+   To update it later: git -C /private/tmp/judge-final/.kiro/crew/app-git-checkouts/ossuary-k29hpkni pull, then kirocrew app update ossuary
+
+$ kirocrew app enable ossuary
+… applying enable for ossuary through the running gateway (may take up to 5 minutes)
+✅ enabled ossuary
+   Agents registered: 3
+   Skills registered: 1
+```
+
+In the first home a second install was refused, and `app update` kept the ledger at 1386 claims:
+
+```text
+$ kirocrew app install https://github.com/pchaganti/ossuary.git
+Cloning https://github.com/pchaganti/ossuary.git with your git credentials...
+Cloning into '/private/tmp/judge-check/.kiro/crew/app-git-checkouts/ossuary-a9u_3iea'...
+❌ app 'ossuary' is already installed; update it with `kirocrew app update ossuary`, or uninstall it first
+
+$ kirocrew app update ossuary
+… applying update for ossuary through the running gateway (may take up to 5 minutes)
+✅ updated ossuary v1.0.0 -> v1.0.0
+   Decided by the running gateway, Kiro Crew 0.14.0.
+   Agents registered: 3
+   Skills registered: 1
+```
+
+Index, read from `POST /api/apps/ossuary/index` and then `GET /api/apps/ossuary/claims`:
+
+```text
+{"head": "c2d53e2ceef9dc87daf1a847928b94173e4f100c", "files": 102, "existing": 0, "ambiguous": 187, "contained": 48, "cited": 55, "recorded": 1386}
+total 1386
+```
+
+`scripts/doctor.py` from a plain clone of the repository, which is what a judge has after a URL install:
+
+```text
+ossuary doctor: app root /private/tmp/ossuary-judge-clean, python 3.13.13
+ok    app.json parses: ossuary 1.0.0, minKiroCrewVersion 0.14.0
+ok    10 declared paths exist
+ok    hook ossuary-recall-gate (PreToolUse, matcher '*', enabled True): /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 /private/tmp/judge-final/.kiro/crew/apps/ossuary/.kiro/hooks/ossuary_hook.py pre-tool-use
+ok    hook ossuary-recall-gate runs on /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 (the app's own)
+ok    hook ossuary-stop-gate (Stop, matcher '', enabled True): /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 /private/tmp/judge-final/.kiro/crew/apps/ossuary/.kiro/hooks/ossuary_hook.py stop
+ok    hook ossuary-stop-gate runs on /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 (the app's own)
+ok    ossuary:ossuary entry: {"args": ["-s", "/private/tmp/judge-final/.kiro/crew/apps/ossuary/mcp/server.py"], "command": "/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12", "x-kirocrew-app-source": "ossuary:ossuary"}
+ok    MCP command resolves: /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12; server operand /private/tmp/judge-final/.kiro/crew/apps/ossuary/mcp/server.py
+ok    MCP server ossuary answered from /tmp with 5 tools
+ok    hook handler exits 2 on an empty PreToolUse event
+ok    cron nightly-revalidation: scripts/nightly_sweep.py defines run(ctx); it reads /tmp/judge-final/.kiro/crew/apps/ossuary/data/config.json
+ok    repoPath is '/tmp/ossuary-judge-clean', from the installed app at /tmp/judge-final/.kiro/crew/apps/ossuary: /tmp/judge-final/.kiro/crew/apps/ossuary/data/config.json
+ok    ledger at /tmp/judge-final/.kiro/crew/apps/ossuary/data/ledger/ossuary.db (the installed app at /tmp/judge-final/.kiro/crew/apps/ossuary) holds 1386 claim(s) for repoPath '/tmp/ossuary-judge-clean'
+ok    no claim in /tmp/judge-final/.kiro/crew/apps/ossuary/data/ledger/ossuary.db (the installed app at /tmp/judge-final/.kiro/crew/apps/ossuary) anchors build output
+ok    installed tree /tmp/judge-final/.kiro/crew/apps/ossuary matches its source /private/tmp/judge-final/.kiro/crew/app-git-checkouts/ossuary-k29hpkni at c2d53e2: 166 files, same bytes
+note  gateway running, pid 12818
+ok    0 problem(s)
+```
+
+`scripts/verify_mcp_registration.py` from the same clone:
+
+```text
+ossuary:ossuary from /tmp/judge-final/.kiro/agents/kirocrew.json:
+{
+  "args": [
+    "-s",
+    "/private/tmp/judge-final/.kiro/crew/apps/ossuary/mcp/server.py"
+  ],
+  "command": "/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12",
+  "x-kirocrew-app-source": "ossuary:ossuary"
+}
+PASS: command resolves to /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12
+PASS: server operand is /private/tmp/judge-final/.kiro/crew/apps/ossuary/mcp/server.py
+PASS: initialize answered, protocolVersion 2025-06-18
+PASS: tools/list returned get_obligations, recall_claims, record_claim, supersede_claim, validate_claim
+PASS: get_obligations returned 0 entries
+```
+
+The gate, probed through the installed hook entry rather than a model turn. A belief recorded with the installed MCP server over `backend/recall.py` at `c2d53e2` read `VALID`, and a `PreToolUse` event shaped as the host sends one exited 2 with:
+
+```text
+BLOCKED: no recall for backend/recall.py at c2d53e2 — call recall_claims first
+```
+
+`recall_claims` for `backend/recall.py` returned that claim as `VALID`, the same event then exited 0, and one commit that changed the file made the Stop hook answer:
+
+```text
+{"decision": "block", "reason": "backend/recall.py changed; record the belief or say why not"}
+```
+
+The handler was fired with `tool_name: Write File` and a relative `tool_input.path`, and the block also landed for an absolute path. What this does not show is a model turn: the host's own pathless-write and approval-mode behaviour is the 0.13.0 record above.
+
+The path route installed the same commit with `kirocrew app install .`, enabled, indexed 1386 claims, and passed the same two checks with `0 problem(s)` and five PASS lines.
+
+### The checkout an install makes is shallow
+
+`kirocrew app install <url>` clones with a shallow history, so a belief recorded against that checkout read `UNVERIFIABLE`, with `"reason":"SHALLOW"` in its check detail, while the same claim against a full clone of the same commit read `VALID`. After `git fetch --unshallow` in the installed checkout, a fresh claim read `VALID`, and `recall_claims` served the earlier one as current `VALID` with the `UNVERIFIABLE` check left in history. A judge who points `repoPath` at the install's own checkout needs that fetch first; the README's Limits section says so.
 
 

@@ -99,13 +99,13 @@ An update replaces the code and bundles and keeps `data/`. Back up `data/ledger/
 
 </details>
 
-**3. Point it at a repository.** Set `repoPath` in the app's `data/config.json` to the repository you want audited. Until it is set, the tools report that no repository is configured. The Docket indexes on its first empty open or on `Index repository`. The Graveyard never indexes, so an install opened only there shows zero claims.
+**3. Point it at a repository.** Set `repoPath` in the app's `data/config.json` (`~/.kiro/crew/apps/ossuary/data/config.json` by default) to the repository you want audited. Until it is set, the tools report that no repository is configured. The Docket indexes on its first empty open or on `Index repository`. The Graveyard never indexes, so an install opened only there shows zero claims.
 
 One install serves every repository a chat works in. The hooks resolve the work tree from the write path or the turn's `cwd`, each tool takes an optional `repo`, and both screens show a `Repository` picker once the ledger holds two. `repoPath` is the default.
 
 **4. See the gate.** Record a claim about a file, then edit that file without recalling it. The write is blocked before it lands. When the host supplies no path, the Stop hook refuses the turn instead.
 
-**5. Verify the install** from the checkout:
+**5. Verify the install** from a checkout of this repository. A URL install leaves none on disk, so clone one first: `git clone https://github.com/pchaganti/ossuary.git`. Both scripts read the installed app, not the directory they run from.
 
 ```bash
 python3 scripts/doctor.py
@@ -116,7 +116,7 @@ python3 scripts/verify_mcp_registration.py
 
 ## Limits
 
-- **Ossuary checks commits, not the working tree.** An uncommitted edit moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
+- **Ossuary checks commits, not the working tree.** An uncommitted edit moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it. The checkout an install makes under the Crew home is shallow, so run `git fetch --unshallow` there before pointing `repoPath` at it.
 - **A cited test is evidence at the recorded commit.** A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
 - **The index is capped at 1000 files and 4000 definitions per run** and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` resumes where the last run stopped.
 - **A screen shows one repository at a time.** Several repositories share one store. The nightly sweep checks each claim against its own repository's HEAD, and the obituary follows the repository the screen has selected.
