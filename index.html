@@ -280,7 +280,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <p class="eyebrow">The vocabulary</p>
           <h2>Eight states, each named in words.</h2>
         </div>
-        <p>Recall returns the state with the claim. Colour is a second channel; the word is always present.</p>
+        <p>Recall returns every claim with its state. Colour is a second channel; the word is always present.</p>
       </div>
       <div class="state-groups">
         <article class="state-group">
@@ -322,11 +322,12 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
       <div class="install">
         <p class="eyebrow">Install</p>
         <h2>Give your agent memory that knows when the code moved.</h2>
-        <p>Kiro Crew 0.14.0 or newer. The app runs on the gateway interpreter, creates no venv, and installs no pip package when you enable it.</p>
+        <p>Kiro Crew 0.14.0 or newer. The app runs on the gateway's interpreter; it creates no venv and installs nothing at enable.</p>
         <div class="command">
           <code id="install-command">kirocrew app install https://github.com/<wbr>pchaganti/ossuary.git</code>
           <button type="button" data-copy-target="install-command" aria-label="Copy install command" aria-live="polite">Copy</button>
         </div>
+        <p>Enable it while the gateway is running, set <code>repoPath</code> in the app's <code>data/config.json</code> to the repository you want audited, then open a new chat.</p>
         <div class="install-links">
           <a class="text-link" href="https://github.com/pchaganti/ossuary#quick-start">Full quick start</a>
           <a class="text-link" href="https://github.com/pchaganti/ossuary/tree/master/.kiro/specs">Specs</a>
