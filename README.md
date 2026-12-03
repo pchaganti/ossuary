@@ -6,7 +6,7 @@
 
 An append-only claim ledger, installed as a Kiro Crew app. Each claim is anchored to the commit it was true at, and retired when the tree stops agreeing.
 
-<a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-1333.jpg" alt="The Docket in the Kiro Crew side panel: the Repository picker reads ossuary with 1410 claims, 2 need review, and every listed row is VALID" width="1333"></a>
+<a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-960.jpg" alt="The Docket after one commit: each retired claim reads SUPERSEDED beside the VALID claim that replaced it" width="960"></a>
 
 [Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [Quick start](#quick-start) · [What it does](#what-it-does) · [Limits](#limits)
 

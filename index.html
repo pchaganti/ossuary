@@ -62,7 +62,7 @@ code,pre{font-family:var(--mono)}
 .nav-links a{color:var(--muted);text-decoration:none}
 .nav-links a:hover{color:var(--text)}
 .nav-links .source{padding:6px 12px;border:1px solid var(--line);border-radius:6px;color:var(--text)}
-.hero{display:grid;grid-template-columns:1fr;gap:40px;align-items:start;padding:72px 0 64px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,.95fr);gap:48px;align-items:center;padding:80px 0 64px}
 .eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 20px;color:var(--muted);font:12px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase}
 .eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 h1{margin:0;max-width:11ch;font-size:clamp(46px,5.6vw,74px);line-height:1.01;letter-spacing:-.055em;font-weight:680}
@@ -73,13 +73,6 @@ h1 span{color:var(--accent)}
 .button.primary{background:var(--text);border-color:var(--text);color:var(--bg)}
 .button.primary:hover{background:var(--accent);border-color:var(--accent);color:#180B03}
 .hero-demo{min-width:0}
-@media (min-width:1100px){
-  .hero>div:first-child{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);column-gap:56px;align-items:start}
-  .hero .eyebrow{grid-column:1;grid-row:1;margin-bottom:14px}
-  .hero h1{grid-column:1;grid-row:2 / span 2}
-  .hero .lede{grid-column:2;grid-row:1 / span 2;margin-top:34px}
-  .hero .actions{grid-column:2;grid-row:3;margin-top:24px}
-}
 .chip{display:inline-block;padding:2px 7px;border:1px solid;border-radius:5px;font:11px/16px var(--mono);letter-spacing:.06em;white-space:nowrap}
 .chip.valid{color:var(--valid);border-color:rgba(63,185,80,.65);background:rgba(63,185,80,.12)}
 .chip.stale{color:#F08A4B;border-color:rgba(219,109,40,.75);background:rgba(219,109,40,.13)}
@@ -143,7 +136,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 .foot-links{display:flex;flex-wrap:wrap;gap:18px}
 .foot a{color:var(--muted);text-decoration:none}
 @media (max-width:960px){
-  .hero{gap:32px;padding-top:56px}
+  .hero{grid-template-columns:1fr;gap:44px;padding-top:64px}
   .section-head{grid-template-columns:1fr;gap:24px}
   .state-groups,.compare{grid-template-columns:1fr}
 }
@@ -204,10 +197,10 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
       <div class="video-frame">
         <div class="player" data-demo-player>
           <picture>
-            <source srcset="assets/ossuary-docket-1333.webp" type="image/webp">
-            <img class="poster" src="assets/ossuary-docket-1333.jpg" width="1333" height="750" fetchpriority="high" decoding="async" alt="The Docket in the Kiro Crew side panel: the Repository picker reads ossuary with 1410 claims, 2 need review, and every listed row is VALID">
+            <source srcset="assets/ossuary-docket-960.webp" type="image/webp">
+            <img class="poster" src="assets/ossuary-docket-960.jpg" width="960" height="540" fetchpriority="high" decoding="async" alt="The Docket after one commit: each retired claim reads SUPERSEDED beside the VALID claim that replaced it">
           </picture>
-          <video controls playsinline preload="none" poster="assets/ossuary-docket-1333.webp" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
+          <video controls playsinline preload="none" poster="assets/ossuary-docket-960.webp" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
             <source src="assets/ossuary-demo.mp4" type="video/mp4">
             <track kind="captions" src="assets/ossuary-demo.vtt" srclang="en" label="English">
             <p>Your browser cannot play this video. <a href="assets/ossuary-demo.mp4">Download the 69-second MP4</a>.</p>
