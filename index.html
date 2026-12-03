@@ -73,7 +73,6 @@ h1 span{color:var(--accent)}
 .button.primary{background:var(--text);border-color:var(--text);color:var(--bg)}
 .button.primary:hover{background:var(--accent);border-color:var(--accent);color:#180B03}
 .button.secondary:hover{border-color:var(--muted);color:var(--text)}
-.micro{margin:18px 0 0;color:var(--dim);font:12px/1.6 var(--mono)}
 .hero-demo{min-width:0}
 .chip{display:inline-block;padding:2px 7px;border:1px solid;border-radius:5px;font:10px/15px var(--mono);letter-spacing:.06em;white-space:nowrap}
 .chip.valid{color:var(--valid);border-color:rgba(63,185,80,.45);background:rgba(63,185,80,.12)}
@@ -87,7 +86,6 @@ h1 span{color:var(--accent)}
 .lede code{font-size:.88em;color:var(--text)}
 .transit{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface)}
 .transit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,.55fr) minmax(0,1fr);gap:18px;align-items:center;padding:22px 0 18px}
-.transit-head{grid-column:1/-1;display:flex;justify-content:space-between;gap:16px;margin:0;color:var(--dim);font:11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
 .transit-card{display:flex;align-items:baseline;gap:12px;min-width:0}
 .transit-card strong{font:500 clamp(20px,2.4vw,30px)/1.1 var(--mono);letter-spacing:-.04em}
 .transit-card .at{color:var(--dim);font:11px/1.4 var(--mono)}
@@ -102,9 +100,6 @@ h1 span{color:var(--accent)}
 h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04em;font-weight:650}
 .section-head p{margin:0;max-width:60ch;color:var(--muted);font-size:17px}
 .video-frame{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;box-shadow:0 28px 90px rgba(0,0,0,.42)}
-.frame-bar{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
-.frame-bar i{width:8px;height:8px;border-radius:50%;background:var(--line)}
-.frame-bar span{margin-left:8px;color:var(--dim);font:11px/1 var(--mono)}
 .player{position:relative}
 .player .poster{display:block;width:100%;aspect-ratio:16/9}
 .player video{position:absolute;inset:0;width:100%;height:100%;background:#000}
@@ -115,7 +110,6 @@ html.js .player.playing video{opacity:1;pointer-events:auto}
 html.js .player.playing .play{display:none}
 html.js .player .poster{cursor:pointer}
 html.js .player .play{display:inline-flex}
-.caption{display:flex;justify-content:space-between;gap:24px;margin:14px 0 0;color:var(--dim);font:12px/1.6 var(--mono)}
 .layers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .layer{padding:28px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .layer .label{color:var(--valid);font:11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
@@ -128,7 +122,7 @@ html.js .player .play{display:inline-flex}
 .step .number{color:var(--accent);font:12px/1 var(--mono)}
 .step h3{margin:16px 0 8px;font-size:20px;letter-spacing:-.02em}
 .step p{margin:0;color:var(--muted);font-size:15px}
-.state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 .state-group{padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .group-label{display:flex;justify-content:space-between;gap:12px;margin:0;color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .state-group h3{margin:12px 0 6px;font-size:19px;letter-spacing:-.02em}
@@ -201,7 +195,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   .install{padding:32px 20px}
   .command{align-items:stretch;flex-direction:column;padding:12px}
   .command code{white-space:normal;overflow-wrap:anywhere;padding:6px}
-  .caption,.foot{align-items:flex-start;flex-direction:column}
+  .foot{align-items:flex-start;flex-direction:column}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -233,11 +227,9 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
         <a class="button primary" href="#install">Install the app</a>
         <a class="button secondary" href="#demo">Watch the demo · 1:09</a>
       </div>
-      <p class="micro">Kiro Crew 0.14.0+ · Apache-2.0 · Python 3.11+ · One install, any repository</p>
     </div>
     <div class="hero-demo" id="demo">
       <div class="video-frame">
-        <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>Ossuary / recorded demo · 1:09</span></div>
         <div class="player" data-demo-player>
           <img class="poster" src="assets/ossuary-demo-poster.jpg" alt="The Docket: a SUPERSEDED claim, its replacement STALE at a61e5e9, and the anchors that moved">
           <video controls preload="none" poster="assets/ossuary-demo-poster.jpg" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
@@ -248,13 +240,11 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <button class="play" type="button" data-demo-play>Watch the demo · 1:09</button>
         </div>
       </div>
-      <p class="caption"><span>69 seconds · silent · captions in the picture</span><a href="assets/ossuary-demo.vtt">WebVTT</a></p>
     </div>
   </div>
 
   <div class="transit" aria-label="One claim changing state across two commits">
     <div class="shell transit-grid">
-      <p class="transit-head"><span>One claim, two commits</span><span>the same sentence, a different state</span></p>
       <div class="transit-card"><span class="chip valid">VALID</span><strong>a43104e</strong><span class="at">at 31794ca</span></div>
       <div class="transit-band"><span>THE SPAN MOVED</span></div>
       <div class="transit-card"><span class="chip stale">STALE</span><strong>51d2669</strong><span class="at">at 8b54c29</span></div>
@@ -274,12 +264,12 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
       </div>
       <div class="layers">
         <article class="layer">
-          <span class="label">Observations · author_agent = index</span>
+          <span class="label">Observation</span>
           <h3>What the repository says</h3>
           <p>One claim per definition, filled at enable and refreshed after every turn. An observation never gates an edit and never crowds a recall answer.</p>
         </article>
         <article class="layer">
-          <span class="label">Beliefs · recorded through MCP</span>
+          <span class="label">Belief</span>
           <h3>What the agent thinks</h3>
           <p>Five tools record and recall beliefs anchored to a commit, a file blob, a symbol, and a test. Recall returns the state before the text.</p>
         </article>
@@ -377,7 +367,6 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <p class="eyebrow">The receipts</p>
           <h2>Read the run, not a summary of it.</h2>
         </div>
-        <p>One seeded fixture, six claims, four commits. This is the drift band for one stale claim, and the table below it is three rows from the same store.</p>
       </div>
       <div class="drift">
         <div class="drift-head"><span class="chip stale">STALE</span><code>PaymentService.pay · symbol_span</code></div>
