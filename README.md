@@ -4,7 +4,9 @@
 
 Agent memory that checks itself. A ledger of claims about the code, installed as a Kiro Crew app: each claim is anchored to the commit it was true at, and retired when the tree stops agreeing.
 
-[Quick start](#quick-start) · [What it does](#what-it-does) · [Demo](https://pchaganti.github.io/ossuary/#demo) · [Limits](#limits)
+<a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-960.jpg" alt="The Docket after one commit: each retired claim reads SUPERSEDED beside the VALID claim that replaced it" width="960"></a>
+
+[Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [Quick start](#quick-start) · [What it does](#what-it-does) · [Limits](#limits)
 
 Your Kiro agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Ossuary asks Git.
 
@@ -23,9 +25,7 @@ There is no code path that returns a belief without its state.
 
 1. Open the Docket panel. On a fresh install it fills itself: every definition in the repository, each pinned to the commit it was read at.
 2. Ask the agent to make an ordinary change and commit it.
-3. Look again. The definition's old row is `SUPERSEDED`, a new row holds what the file says now, and the Graveyard names the commit that retired it and the claim that replaced it. When the ledger holds more than one repository, pick the one to read in the panel's `Repository` select.
-
-The 69-second demo is embedded on the landing page at [pchaganti.github.io/ossuary](https://pchaganti.github.io/ossuary/) and needs no gateway.
+3. Look again. The definition's old row is `SUPERSEDED`, a new row holds what the file says now, and the Graveyard names the commit that retired it and the claim that replaced it.
 
 ## Quick start
 
@@ -50,11 +50,9 @@ Check the gateway's version in the dashboard, not only `kirocrew --version`: the
    - **The trust dialog.** A CLI enable cannot open it. On a clean install it exits 1 with `blocked by execution policy` and leaves the app disabled until you trust it from the dashboard, or until `agent.apps_trusted` names it (`apps_trusted_local` for a path install).
    - **No gateway.** A CLI enable with no gateway records the app but skips `setup.onEnable`, and boot does not replay it. `setup.onEnable` registers the hooks and indexes the repository when `repoPath` is already set.
 
-3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; until it is, the tools report that no repository is configured. The Docket indexes on its first empty open once it is set, or on `Index repository`; the Graveyard never indexes on its own, so an install opened only there reads zero.
+3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Until it is set, the tools report that no repository is configured. The Docket indexes on its first empty open, or on `Index repository`; the Graveyard never indexes on its own, so an install opened only there reads zero.
 
-   One install can serve every repository a chat works in: the hooks resolve the work tree from the write path or the turn's `cwd`, and the tools take an optional `repo`.
-
-   The Docket and the Graveyard draw a `Repository` picker once the ledger holds two. `repoPath` remains the default for anything that names none.
+   One install can serve every repository a chat works in. The hooks resolve the work tree from the write path or the turn's `cwd`, the tools take an optional `repo`, and both screens show a `Repository` picker once the ledger holds two. `repoPath` stays the default.
 
 4. **See the gate.** Record a claim about a file, then edit that file without recalling it. The write is blocked before it lands, or Stop refuses the turn when the host supplies no path.
 
@@ -79,8 +77,6 @@ Run both from the checkout. `doctor.py` reads the installed app and reports its 
 ## What you see
 
 The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from it when the panel opens, not a second copy.
-
-<img src="assets/ossuary-demo-poster.jpg" alt="The Docket: a SUPERSEDED claim, its replacement STALE at a61e5e9, and the anchors that moved" width="960">
 
 - **Docket**, a panel beside the chat: claims about this repository, each with its state.
 - **Evidence Inspector**, opened from a row: the drift band, recorded and current hashes, check history, and anchors.
@@ -112,4 +108,4 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 
 Apache-2.0, see `LICENSE`.
 
-The fixture under `fixtures/drift-lab` is purpose-built for the demo, materialised from committed source by `scripts/make_fixture.py`.
+The fixture under `fixtures/drift-lab` is purpose-built, materialised from committed source by `scripts/make_fixture.py`. The landing page's `STALE` example comes from it; the demo video runs on a clone of `pallets/click`.
