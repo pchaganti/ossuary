@@ -28,7 +28,7 @@
   --line:#2A2F38;
   --text:#E6E8EB;
   --muted:#9AA1AC;
-  --dim:#6E7681;
+  --dim:#7D8590;
   --valid:#3FB950;
   --accent:#DB6D28;
   --stale:#DB6D28;
@@ -47,7 +47,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--sans);-
 img,video{max-width:100%}
 a{color:inherit;text-decoration-thickness:1px;text-underline-offset:4px}
 a:hover{color:var(--accent)}
-a:focus-visible,button:focus-visible{outline:2px solid var(--valid);outline-offset:4px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--valid);outline-offset:4px}
 button{font:inherit}
 code,pre{font-family:var(--mono)}
 [id]{scroll-margin-top:88px}
@@ -63,7 +63,7 @@ code,pre{font-family:var(--mono)}
 .nav-links a:hover{color:var(--text)}
 .nav-links .source{padding:6px 12px;border:1px solid var(--line);border-radius:6px;color:var(--text)}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,.95fr);gap:48px;align-items:center;padding:80px 0 64px}
-.eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 20px;color:var(--accent);font:12px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+.eyebrow{display:flex;align-items:center;gap:10px;margin:0 0 20px;color:var(--muted);font:12px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase}
 .eyebrow::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 h1{margin:0;max-width:11ch;font-size:clamp(46px,5.6vw,74px);line-height:1.01;letter-spacing:-.055em;font-weight:680}
 h1 span{color:var(--accent)}
@@ -74,7 +74,7 @@ h1 span{color:var(--accent)}
 .button.primary:hover{background:var(--accent);border-color:var(--accent);color:#180B03}
 .button.secondary:hover{border-color:var(--muted);color:var(--text)}
 .hero-demo{min-width:0}
-.chip{display:inline-block;padding:2px 7px;border:1px solid;border-radius:5px;font:10px/15px var(--mono);letter-spacing:.06em;white-space:nowrap}
+.chip{display:inline-block;padding:2px 7px;border:1px solid;border-radius:5px;font:11px/16px var(--mono);letter-spacing:.06em;white-space:nowrap}
 .chip.valid{color:var(--valid);border-color:rgba(63,185,80,.45);background:rgba(63,185,80,.12)}
 .chip.stale{color:#F08A4B;border-color:rgba(219,109,40,.5);background:rgba(219,109,40,.13)}
 .chip.refuted{color:var(--refuted);border-color:rgba(248,81,73,.5);background:rgba(248,81,73,.12)}
@@ -116,14 +116,13 @@ html.js .player .poster{cursor:pointer}
 html.js .player .play{display:inline-flex}
 .layers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .layer{padding:28px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-.layer .label{color:var(--valid);font:11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
-.layer:nth-child(2) .label{color:var(--accent)}
+.layer .label{color:var(--muted);font:11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .layer h3{margin:14px 0 10px;font-size:24px;letter-spacing:-.025em}
 .layer p{margin:0;color:var(--muted)}
 .layer code{color:var(--text);font-size:13px}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:48px}
 .step{padding-top:20px;border-top:2px solid var(--line)}
-.step .number{color:var(--accent);font:12px/1 var(--mono)}
+.step .number{color:var(--muted);font:12px/1 var(--mono)}
 .step h3{margin:16px 0 8px;font-size:20px;letter-spacing:-.02em}
 .step p{margin:0;color:var(--muted);font-size:15px}
 .state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
@@ -133,10 +132,15 @@ html.js .player .play{display:inline-flex}
 .group-note{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.55}
 .state-line{margin:9px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
 .state-line .chip{margin-right:8px}
+.states-disclosure{margin-top:12px;border-top:1px solid var(--line);padding-top:20px}
+.states-disclosure summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;color:var(--text);font-weight:600;font-size:16px}
+.states-disclosure summary::-webkit-details-marker{display:none}
+.states-disclosure summary::after{content:"+";margin-left:auto;color:var(--muted);font:22px/1 var(--mono)}
+.states-disclosure[open] summary::after{content:"−"}
+.states-disclosure .state-groups{margin-top:22px}
 .compare{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .compare-card{padding:28px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .compare-card .label{margin:0;color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
-.compare-card:nth-child(2) .label{color:var(--accent)}
 .compare-claim{margin:18px 0 0;font-size:18px;letter-spacing:-.015em}
 .compare-meta{margin:16px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
 .text-link{color:var(--text);font-weight:600}
@@ -332,6 +336,8 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
         </div>
         <p>Recall returns the state with the claim. Colour is a second channel; the word is always present.</p>
       </div>
+      <details class="states-disclosure">
+        <summary>What each state means</summary>
       <div class="state-groups">
         <article class="state-group">
           <p class="group-label"><span>Still true</span><span>1 state</span></p>
@@ -362,6 +368,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <p class="state-line"><span class="chip contradicted">CONTRADICTED</span>A live claim has the same subject and predicate with a different object.</p>
         </article>
       </div>
+      </details>
     </div>
   </section>
 
