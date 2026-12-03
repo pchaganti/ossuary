@@ -16,6 +16,8 @@ export const YOLO_TIP = 'Auto-approve is on; the Hooks-page recall gate still ru
 export const NEVER_CHECKED = (sha: string) => `Recorded at ${sha}, no check yet. The next read checks it.`
 export const UNRESOLVABLE = (sha: string) => `Anchor missing at ${sha}. UNVERIFIABLE, not valid.`
 export const FILTERS = { all: 'All', review: 'Needs review', valid: 'Valid' } as const
+export const REPO_LABEL = 'Repository'
+export const REPO_DEFAULT = 'Configured repository'
 // Full gateway paths: the host SDK sends these verbatim and admits only what the manifest's
 // permissions.api declares, so app.json lists this prefix (dev-fleet does the same for its gateway calls).
 export const API = '/api/apps/ossuary'

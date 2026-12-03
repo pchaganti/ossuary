@@ -4,6 +4,7 @@ import { Badge, Btn, PageHeader, SegmentedControl, Skeleton } from '@kirocrew/ap
 import { countReview, hostStatus, indexRepo, listClaims, pendingFilter, type ClaimRow } from './api'
 import { ClaimList } from './ClaimList'
 import { Inspector } from './Inspector'
+import { RepoPicker, rememberedRepo } from './RepoPicker'
 import { Banner, Styles, useRootClass } from './Surface'
 import {
   BANNER,
@@ -42,17 +43,23 @@ export default function Docket() {
   const [reloadKey, setReloadKey] = useState(0)
   const [yolo, setYolo] = useState(false)
   const [scope, setScope] = useState<string | null>(null)
+  const [repo, setRepo] = useState<string | null>(rememberedRepo())
   const [announce, setAnnounce] = useState('')
   const [indexing, setIndexing] = useState(false)
   const [note, setNote] = useState('')
   const scopeRef = useRef<string | null>(null)
+  // The repository the reads name. Kept in a ref as well so `load` stays one stable callback for the effects.
+  const repoRef = useRef<string | null>(repo)
   const seen = useRef(new Map<string, string>())
   const started = useRef(false)
   const statusRead = useRef(false)
 
   const load = useCallback(async (path: string | null) => {
     try {
-      const [list, n] = await Promise.all([listClaims(apiRef.current, { scope: path ?? undefined }), countReview(apiRef.current)])
+      const named = repoRef.current ?? undefined
+      const [list, n] = await Promise.all(
+        [listClaims(apiRef.current, { scope: path ?? undefined, repo: named }), countReview(apiRef.current, named)],
+      )
       // The route owns the order: newest check first, and a retired row directly after the claim that replaced it.
       // Sorting here again undid the pairing, which is the one thing the list has to show.
       const rows = list.claims
@@ -78,7 +85,7 @@ export default function Docket() {
   const index = useCallback(async () => {
     setIndexing(true)
     try {
-      const r = await indexRepo(apiRef.current)
+      const r = await indexRepo(apiRef.current, repoRef.current ?? undefined)
       setNote(r.recorded ? INDEX_DONE(r.files, r.recorded) : INDEX_EMPTY)
     } catch {
       setNote(INDEX_FAILED)
@@ -132,6 +139,12 @@ export default function Docket() {
     void load(null)
   }
 
+  const chooseRepo = (next: string | null) => {
+    repoRef.current = next
+    setRepo(next)
+    void load(scopeRef.current)
+  }
+
   return (
     <div className={rootClass} data-ossuary="docket">
       <Styles />
@@ -144,6 +157,7 @@ export default function Docket() {
           <div className="oss-bar">
             <SegmentedControl segments={SEGMENTS} value={filter} onChange={(k) => setFilter(k as Filter)} ariaLabel="Filter claims" />
             <span className="oss-grow" />
+            <RepoPicker api={api} value={repo} onChange={chooseRepo} />
             <Btn onClick={() => void load(scopeRef.current)}>Refresh</Btn>
           </div>
           {yolo ? (

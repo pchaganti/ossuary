@@ -1,5 +1,6 @@
 // Types and calls for the in-gateway routes of backend/routes.py. These are the only endpoints the screens use:
-//   GET  /claims            the Docket list and the review count (state, scope_paths, limit)
+//   GET  /claims            the Docket list and the review count (state, scope_paths, limit, repo)
+//   GET  /repos             the repository list the two screens pick from
 //   GET  /claims/{id}       the Inspector
 //   POST /recheck           Re-check
 //   GET  /graveyard         the Graveyard
@@ -108,12 +109,22 @@ const qs = (o: Record<string, string | number | undefined>) =>
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
     .join('&')
 
-export const listClaims = (api: AppApi, o: { scope?: string } = {}) =>
-  api.get<ClaimsResponse>(`${API}/claims?${qs({ limit: MAX_CLAIMS, scope_paths: o.scope })}`)
+// One row of GET /repos: a repository the ledger holds claims about, and the configured one while it is empty.
+export interface RepoRow {
+  repo_id: string
+  claims: number
+  last_written_at: string | null
+}
+
+// One install serves any repository a session works in, so every read names one. No `repo` means the repoPath setting.
+export const getRepos = (api: AppApi) => api.get<{ repos: RepoRow[]; configured: string | null }>(`${API}/repos`)
+
+export const listClaims = (api: AppApi, o: { scope?: string; repo?: string } = {}) =>
+  api.get<ClaimsResponse>(`${API}/claims?${qs({ limit: MAX_CLAIMS, scope_paths: o.scope, repo: o.repo })}`)
 
 // `total` counts every match before the limit, so limit=1 is enough to count.
-export const countReview = async (api: AppApi): Promise<number> =>
-  (await api.get<ClaimsResponse>(`${API}/claims?${qs({ state: NEEDS_REVIEW.join(','), limit: 1 })}`)).total
+export const countReview = async (api: AppApi, repo?: string): Promise<number> =>
+  (await api.get<ClaimsResponse>(`${API}/claims?${qs({ state: NEEDS_REVIEW.join(','), limit: 1, repo })}`)).total
 
 // The cited test a REFUTED claim failed on: the REFUTED finding of the check the docket points at, else of the
 // newest check. `GET /graveyard` carries no test node, so the Graveyard reads it here.
@@ -135,9 +146,11 @@ export interface IndexResult {
   ambiguous: number
   contained: number
 }
-export const indexRepo = (api: AppApi) => api.post<IndexResult>(`${API}/index`, {})
-export const getObituary = (api: AppApi) => api.get<DeathRow[]>(`${API}/obituary`)
-export const getGraveyard = (api: AppApi) => api.get<{ claims: GraveRow[] }>(`${API}/graveyard`)
+export const indexRepo = (api: AppApi, repo?: string) => api.post<IndexResult>(`${API}/index`, repo ? { repo } : {})
+export const getObituary = (api: AppApi, repo?: string) =>
+  api.get<DeathRow[]>(`${API}/obituary${repo ? `?${qs({ repo })}` : ''}`)
+export const getGraveyard = (api: AppApi, repo?: string) =>
+  api.get<{ claims: GraveRow[] }>(`${API}/graveyard${repo ? `?${qs({ repo })}` : ''}`)
 export const startSweep = (api: AppApi) => api.post<{ started: boolean; job_id: string }>(`${API}/sweep`, {})
 export const pendingFilter = (api: AppApi) => api.get<{ path: string | null }>(`${API}/pending-filter`)
 export const hostStatus = (api: AppApi) => api.get<{ yolo?: boolean }>('/api/status')

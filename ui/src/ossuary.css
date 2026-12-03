@@ -107,6 +107,24 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+.oss-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.oss-repo-select {
+  font-family: var(--oss-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--oss-text);
+  background: var(--oss-surface);
+  border: 1px solid var(--oss-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  min-height: 32px;
+  max-width: 240px;
+}
 .oss-root button {
   min-height: 32px;
 }

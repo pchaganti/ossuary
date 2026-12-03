@@ -40,6 +40,8 @@ Check the gateway's version in the dashboard, not only `kirocrew --version`: the
 
 3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; the tools report that no repository is configured until it is, and the Docket indexes on its first empty open once it is set, or on `Index repository`. The Graveyard page does neither, so an install that has only been opened there still reads zero.
 
+   One install can serve every repository a chat works in. The hooks resolve the session's own work tree from the write path or the turn's `cwd`, so a write in a second repository is gated against that repository. The tools take an optional `repo`. Once the ledger holds two repositories, the Docket and the Graveyard draw a `Repository` picker, and their reads carry the choice as `?repo=`. `repoPath` remains the default for anything that names none.
+
 Verify the install:
 
 ```bash
@@ -57,7 +59,7 @@ To see the belief gate, record a claim about a file, then edit that file without
 - **A Stop hook that keeps the index current.** It finds the files the new commit changed, rechecks the claims anchored there, supersedes a `STALE` index claim with what the file says now, and leaves a definition it cannot locate `UNVERIFIABLE` rather than inventing a replacement.
 - **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path an agent-recorded claim anchors when no fresh recall covers it and the host supplies the path. A path with no belief passes, and an index claim never covers one. The hook is a nudge with teeth; the recall envelope is the boundary.
 - **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
-- **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`.
+- **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`. Every tool that reads or writes a repository takes an optional `repo` path; without it, a named claim's own repository decides, then an absolute anchor's tree, then `repoPath`.
 - **Eight states**: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `QUARANTINED`.
 
 ## What you see
@@ -89,7 +91,7 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 - The gate runs on the Gateway's permission path. On 0.13.0 the Hooks-page hook still blocked under YOLO and on a slot that read `trust: true`; 0.14.0 shipped on November 30, 2026 and has no recorded re-probe. A call run by another harness is outside the gate. When a dashboard edit omits `tool_input.path`, Stop catches the write at the end of the turn instead of PreToolUse blocking it first.
 - Ossuary checks commits, not the working tree. An edit nobody committed moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
 - A cited test is evidence at the recorded commit. A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
-- The index is capped at 1000 files and 4000 definitions per run and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` continues where the last one stopped. One repository per install.
+- The index is capped at 1000 files and 4000 definitions per run and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` continues where the last one stopped. One install holds claims about as many repositories as it is pointed at, but a screen shows one at a time. The nightly sweep checks each claim against its own repository and HEAD, so one store can hold several, and the obituary follows the repository a screen has selected.
 
 ## License and disclosure
 

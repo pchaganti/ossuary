@@ -4,6 +4,7 @@ import { useAppApi, useAppInfo, useNavBadge } from '@kirocrew/app-sdk'
 import { Btn, EmptyState, PageHeader, Skeleton } from '@kirocrew/app-sdk/ui'
 import { countReview, failingTest, getClaim, getGraveyard, getObituary, reason, startSweep, type DeathRow, type GraveRow } from './api'
 import { Chip } from './Chip'
+import { RepoPicker, rememberedRepo } from './RepoPicker'
 import { Banner, Styles, useRootClass } from './Surface'
 import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD, EMPTY_GRAVEYARD_TIP } from './copy'
 import { month, short } from './format'
@@ -61,10 +62,13 @@ export default function Graveyard() {
   const [sweep, setSweep] = useState<string | null>(null)
   const [nodes, setNodes] = useState<Record<string, string>>({})
   const [overnight, setOvernight] = useState<DeathRow[]>([])
+  const [repo, setRepo] = useState<string | null>(rememberedRepo())
+  const repoRef = useRef<string | null>(repo)
 
   const load = useCallback(async () => {
     try {
-      const [grave, n] = await Promise.all([getGraveyard(apiRef.current), countReview(apiRef.current)])
+      const named = repoRef.current ?? undefined
+      const [grave, n] = await Promise.all([getGraveyard(apiRef.current, named), countReview(apiRef.current, named)])
       setRows(grave.claims)
       setFailed(false)
       // The failing test of each REFUTED row comes from GET /claims/{id}. A read that fails or finds no node
@@ -80,7 +84,7 @@ export default function Graveyard() {
       setNodes(Object.fromEntries(found.filter((f): f is [string, string] => f[1] !== null)))
       // "Died overnight" reads GET /obituary, the same rows the file lists. A failed read leaves the section absent,
       // as an empty window does; the page's banner stays about the Graveyard list.
-      setOvernight(await getObituary(apiRef.current).catch(() => [] as DeathRow[]))
+      setOvernight(await getObituary(apiRef.current, named).catch(() => [] as DeathRow[]))
       // useNavBadge takes a number; the largest the badge can show is 99 (see the hand-back on "99+").
       badgeRef.current(Math.min(n, 99))
     } catch {
@@ -94,6 +98,12 @@ export default function Graveyard() {
   useEffect(() => {
     if (active) void load()
   }, [active, load])
+
+  const chooseRepo = (next: string | null) => {
+    repoRef.current = next
+    setRepo(next)
+    void load()
+  }
 
   const runSweep = async () => {
     try {
@@ -126,6 +136,7 @@ export default function Graveyard() {
       <Styles />
       <PageHeader title="Graveyard" actions={rows.length ? <span className="oss-meta">{rows.length} dead</span> : undefined} />
       <div className="oss-bar">
+        <RepoPicker api={api} value={repo} onChange={chooseRepo} />
         <Btn onClick={() => void runSweep()}>Run sweep now</Btn>
         {launcher ? <AuditButton row={current} /> : null}
         {sweep ? <span className="oss-meta oss-grow" role="status">{sweep}</span> : null}

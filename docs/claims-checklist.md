@@ -17,6 +17,8 @@ Every number and quote on the landing page, with the artifact in this repository
 | Six claims, four commits | `replay/DOCKET.md` lists six rows; `scripts/seed_replay.py` builds the start commit and applies three changes | re-run the seed and count the rows |
 | The demo runs 1:09 | the last cue of `assets/ossuary-demo.vtt` ends at `01:09.000` | open the VTT |
 | `kirocrew app install <url>` | `name` and `version` in `app.json` | install from the public repository URL on a machine with no credentials for it |
+| One install serves any repository a chat works in | `repo_for` in `backend/trace_store.py`, `repo_for` in `.kiro/hooks/ossuary_hook.py`, `resolve_repo` in `mcp/tools.py` | record a claim in a second repository and write to the same path there; the gate blocks against the second one, with `repoPath` still naming the first |
+| The panel names the repository it reads | `GET /repos` in `backend/routes.py`, `ui/src/RepoPicker.tsx` | index two repositories and open the Docket; the picker lists both, and `/claims?repo=<second>` returns only that repository's rows |
 | The install proof | `docs/install-proof.md`, filled from one clean-account run | repeat its steps and compare each block |
 
 Two claims are deliberately absent. The gate's behaviour under YOLO is host behaviour, and the README records the version it was measured on rather than claiming a re-probe. Freshness of a claim at read time is computed by `backend/validity.py`, so the nightly sweep is a convenience, as the README says.
