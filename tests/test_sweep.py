@@ -44,6 +44,25 @@ def go(data, repo):
     return sweep.run_sweep(ts.store_path(data), repo.path, data)
 
 
+def test_a_second_repository_is_checked_in_its_own_tree(env, tmp_path):
+    """repoPath names the first repository. A belief about the second must not be measured against it."""
+    repo, data = env
+    mine = record(data, repo, "A.value", "1", [blob("src/a.py")])
+    other = GitRepo(tmp_path / "other")
+    other.commit({"src/a.py": "a = 1\n"})
+    theirs = record(data, other, "A.value", "1", [blob("src/a.py")])
+    repo.commit({"src/a.py": "a = 2\n"})          # drift in the configured repository only
+    s = go(data, repo)
+    assert s["errors"] == {} and s["checked"] == 2
+    assert s["heads"][os.path.realpath(str(other.path))] == other.head()
+    conn = ts.open_store(data)
+    try:
+        assert ts.get_docket(conn, mine).state == "STALE"
+        assert ts.get_docket(conn, theirs).state == "VALID", "the second repository did not change"
+    finally:
+        conn.close()
+
+
 # ---- 11, 12 --------------------------------------------------------------------
 
 def test_11_every_live_claim_is_checked_at_head_once_and_lifecycle_claims_are_skipped(env):

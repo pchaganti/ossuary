@@ -1,6 +1,7 @@
 """The nightly sweep, the in-process Re-check, and the lesson file. No host import, no model, no network.
 
-`run_sweep` checks every live claim at HEAD and deep-checks only claims whose cited test file changed.
+`run_sweep` checks every live claim at the HEAD of its own repository and deep-checks only claims whose cited
+test file changed.
 `revalidate_claim` is what the Re-check job runner calls in process. `write_lesson` appends one line to
 `<data_dir>/lessons.jsonl`; `backend/routes.py` flushes those lines to the host.
 """
@@ -128,11 +129,12 @@ def revalidate_claim(data_dir, repo_path, claim_id: str, rerun_tests: bool = Tru
 # ---------------------------------------------------------------- the sweep
 
 def _live(conn) -> dict:
+    """claim_id -> (repo_id, state) for every claim the sweep may check, in claim-id order."""
     out = {}
-    for r in conn.execute("SELECT c.claim_id, d.state FROM claims c JOIN dockets d ON d.claim_id = c.claim_id "
-                          "ORDER BY c.claim_id"):
+    for r in conn.execute("SELECT c.claim_id, c.repo_id, d.state FROM claims c JOIN dockets d "
+                          "ON d.claim_id = c.claim_id ORDER BY c.claim_id"):
         if r["state"] not in LIVE_EXCLUDED:
-            out[r["claim_id"]] = r["state"]
+            out[r["claim_id"]] = (r["repo_id"], r["state"])
     return out
 
 
@@ -171,12 +173,15 @@ def _render_obituary(store_path, repo_path, data_dir, since: str, until: str) ->
 
 
 def run_sweep(store_path, repo_path, data_dir, *, python=None) -> dict:
-    """Check every live claim at HEAD, deep-check claims whose cited test changed, write lessons for new deaths.
+    """Check every live claim at the HEAD of its own repository, deep-check claims whose cited test changed, write
+    lessons for new deaths.
 
-    Raises SweepError, checking nothing, when HEAD cannot be read. A claim that raises is recorded in the
-    summary's `errors` and does not stop the others. Writes `<data_dir>/sweep-last.json`, then renders the obituary
-    for the window since the previous sweep started (`backend/obituary.py`) and records its result under `obituary`
-    in the same file. A render failure is recorded there and never fails the run.
+    Raises SweepError, checking nothing, when the configured repository's HEAD cannot be read. Claims from another
+    repository are checked against that repository's own tree and HEAD, and a claim whose repository is no longer a
+    work tree is recorded in the summary's `errors` rather than checked against the wrong tree. A claim that raises
+    is recorded there too and does not stop the others. Writes `<data_dir>/sweep-last.json`, then renders the
+    obituary for the window since the previous sweep started (`backend/obituary.py`) and records its result under
+    `obituary` in the same file. A render failure is recorded there and never fails the run.
     """
     started = _now()
     previous = _previous_start(data_dir)
@@ -187,36 +192,55 @@ def run_sweep(store_path, repo_path, data_dir, *, python=None) -> dict:
     conn = _open(store_path)
     errors: dict = {}
     shallow_failed: set = set()
+    deep: list = []
+    heads: dict = {}
     try:
         before = _live(conn)
         ids = sorted(before)
-        try:
-            validity.check_many(conn, repo_path, ids, False, python=python)
-        except Exception:
-            for cid in ids:          # isolate the claim that raised; the rest still get their check
-                try:
-                    validity.check_claim(conn, repo_path, cid, False, python=python)
-                except Exception as exc:
-                    errors[cid] = f"{type(exc).__name__}: {exc}"
-                    shallow_failed.add(cid)
-        deep = []
+        groups: dict = {}
         for cid in ids:
-            if cid in errors:
+            groups.setdefault(before[cid][0], []).append(cid)
+        for repo_id, group in sorted(groups.items()):
+            repo = trace_store.repo_for(repo_id)
+            if repo is None:
+                for cid in group:
+                    errors[cid] = f"no git work tree at {repo_id}"
+                    shallow_failed.add(cid)
                 continue
             try:
-                has_test = any(a.kind == "test_node" for a in trace_store.get_anchors(conn, cid))
-                if has_test and validity.needs_rerun(conn, repo_path, cid, head=head):
-                    validity.check_claim(conn, repo_path, cid, True, python=python)
-                    deep.append(cid)
+                repo_head = heads[repo_id] = validity.GitSession(repo).head()
             except Exception as exc:
-                errors[cid] = f"{type(exc).__name__}: {exc}"
+                for cid in group:
+                    errors[cid] = f"{type(exc).__name__}: HEAD of {repo} cannot be read: {exc}"
+                    shallow_failed.add(cid)
+                continue
+            try:
+                validity.check_many(conn, repo, group, False, python=python)
+            except Exception:
+                for cid in group:          # isolate the claim that raised; the rest still get their check
+                    try:
+                        validity.check_claim(conn, repo, cid, False, python=python)
+                    except Exception as exc:
+                        errors[cid] = f"{type(exc).__name__}: {exc}"
+                        shallow_failed.add(cid)
+            for cid in group:
+                if cid in errors:
+                    continue
+                try:
+                    has_test = any(a.kind == "test_node" for a in trace_store.get_anchors(conn, cid))
+                    if has_test and validity.needs_rerun(conn, repo, cid, head=repo_head):
+                        validity.check_claim(conn, repo, cid, True, python=python)
+                        deep.append(cid)
+                except Exception as exc:
+                    errors[cid] = f"{type(exc).__name__}: {exc}"
         after = _states(conn, ids)
-        died = sorted(cid for cid in ids if after[cid] in DEAD and before[cid] not in DEAD)
-        lessons = [cid for cid in died if _lesson_if_dead(data_dir, conn, cid, after[cid], head)]
+        died = sorted(cid for cid in ids if after[cid] in DEAD and before[cid][1] not in DEAD)
+        lessons = [cid for cid in died
+                   if _lesson_if_dead(data_dir, conn, cid, after[cid], heads.get(before[cid][0], head))]
     finally:
         conn.close()
     summary = {
-        "started_at": started, "finished_at": _now(), "head": head,
+        "started_at": started, "finished_at": _now(), "head": head, "heads": heads,
         "checked": len(ids) - len(shallow_failed),
         "deep_checked": len(deep), "newly_dead": len(died), "died": died,
         "lessons_written": lessons, "errors": errors,

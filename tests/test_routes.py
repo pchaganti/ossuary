@@ -1,6 +1,7 @@
 """The in-gateway routes and the startup hook, on a fake ctx (prompt 04 tests 1 to 10)."""
 import json
 import logging
+import os
 import re
 import shutil
 import sqlite3
@@ -71,15 +72,91 @@ def test_a_retired_claim_names_its_replacement_in_a_sentence(env):
     assert detail["superseded_by"] == [{"claim_id": new, "recorded_text": sentence}]
 
 
-def test_register_routes_returns_the_twelve_routes_with_relative_paths(env):
+def test_register_routes_returns_the_thirteen_routes_with_relative_paths(env):
     repo, data = env
     table = routes.register_routes(make_ctx(data))
     assert [(r.method, r.path) for r in table] == [
         ("POST", "/recall-ticket"), ("GET", "/claims"), ("GET", "/claims/{claim_id}"), ("GET", "/graveyard"),
-        ("POST", "/recheck"), ("POST", "/sweep"), ("POST", "/claims-for"), ("POST", "/index"),
+        ("GET", "/repos"), ("POST", "/recheck"), ("POST", "/sweep"), ("POST", "/claims-for"), ("POST", "/index"),
         ("POST", "/lesson"), ("GET", "/pending-filter"), ("POST", "/obituary"), ("GET", "/obituary")]
     import inspect
     assert all(inspect.iscoroutinefunction(r.handler) for r in table)
+
+
+# ---- one install, any repository --------------------------------------------------
+def test_repos_lists_the_configured_repository_and_every_repository_with_claims(env, tmp_path):
+    repo, data = env
+    second = GitRepo(tmp_path / "second")
+    second.commit({"src/other.py": "o\n"})
+    record(data, repo, "Mine.one", "v", [blob("src/other.py")])
+    record(data, second, "Theirs.one", "v", [blob("src/other.py")])
+    body = call(make_ctx(data), "GET", "/repos").body
+    assert {r["repo_id"]: r["claims"] for r in body["repos"]} == {
+        os.path.realpath(str(repo.path)): 1, os.path.realpath(str(second.path)): 1}
+    assert body["configured"] == os.path.realpath(str(repo.path))
+
+
+def test_a_named_repository_scopes_both_listings(env, tmp_path):
+    repo, data = env
+    second = GitRepo(tmp_path / "second")
+    second.commit({"src/other.py": "o\n"})
+    record(data, repo, "Mine.one", "v", [blob("src/other.py")])
+    theirs = record(data, second, "Theirs.one", "v", [blob("src/other.py")])
+    second.commit({"src/other.py": "changed\n"})
+    conn = ts.open_store(data)
+    try:
+        v.check_claim(conn, second.path, theirs)      # the second repository's belief settles as STALE
+    finally:
+        conn.close()
+    ctx, query = make_ctx(data), Request(query=[("repo", str(second.path))])
+    claims, graves = call(ctx, "GET", "/claims", query).body, call(ctx, "GET", "/graveyard", query).body
+    assert [c["claim_id"] for c in claims["claims"]] == [theirs]
+    assert [c["claim_id"] for c in graves["claims"]] == [theirs]
+    # No parameter means repoPath, so the other repository's claim is not in the default view.
+    default = call(ctx, "GET", "/claims", Request(query=[("limit", "10")])).body
+    assert default["total"] == 1 and [c["claim_id"] for c in default["claims"]] != [theirs]
+
+
+def test_the_obituary_can_name_a_repository(env, tmp_path):
+    repo, data = env
+    here = record(data, repo, "Payments.provider", "V1", [blob("src/payments/service.py")])
+    second = GitRepo(tmp_path / "second")
+    second.commit({"src/other.py": "o\n"})
+    there = record(data, second, "Other.value", "1", [blob("src/other.py")])
+    repo.commit({"src/payments/service.py": "def resolve():\n    return 'v2'\n"})
+    second.commit({"src/other.py": "o2\n"})
+    conn = ts.open_store(data)
+    try:
+        v.check_claim(conn, repo.path, here)
+        v.check_claim(conn, second.path, there)
+    finally:
+        conn.close()
+    ctx = make_ctx(data)
+    # No parameter means repoPath, as it does on /claims and /graveyard.
+    assert [d["claim_id"] for d in call(ctx, "GET", "/obituary").body] == [here]
+    only = call(ctx, "GET", "/obituary", Request(query=[("repo", str(second.path))])).body
+    assert [d["claim_id"] for d in only] == [there]
+
+
+def test_a_repo_that_is_not_a_work_tree_is_refused(env, tmp_path):
+    repo, data = env
+    nowhere = tmp_path / "nowhere"
+    ctx = make_ctx(data)
+    claims = call(ctx, "GET", "/claims", Request(query=[("repo", str(nowhere))]))
+    assert claims.status == 400 and "git work tree" in claims.body["error"]
+    assert call(ctx, "GET", "/graveyard", Request(query=[("repo", str(nowhere))])).status == 400
+
+
+def test_index_accepts_a_repository(env, tmp_path):
+    repo, data = env
+    second = GitRepo(tmp_path / "second")
+    second.commit({"src/other.py": "def other():\n    return 1\n"})
+    assert call(make_ctx(data), "POST", "/index", Request(body={"repo": str(second.path)})).status == 200
+    conn = ts.open_store(data)
+    try:
+        assert {r[0] for r in conn.execute("SELECT DISTINCT repo_id FROM claims")} == {os.path.realpath(str(second.path))}
+    finally:
+        conn.close()
 
 
 # ---- the index: the Docket's own button, and the recovery path when enable ran first ------
@@ -134,7 +211,7 @@ def test_a_valid_recall_answers_commit_and_checked_at_and_staleness_refuses(env)
     repo, data = env
     record(data, repo, "Payments.provider", "V1", [blob("src/payments/service.py")])
     conn = ts.open_store(data)
-    rc.recall_claims(conn, repo.path, "r", "payments")
+    rc.recall_claims(conn, repo.path, os.path.realpath(str(repo.path)), "payments")
     conn.close()
     ctx = make_ctx(data)
     ok = call(ctx, "POST", "/recall-ticket", Request({"path": "src/payments/service.py"}))
@@ -540,7 +617,7 @@ def test_the_hook_modules_import_under_the_gateway_interpreter(tmp_path):
             "from backend import routes; print(sys.version.split()[0], len(routes.register_routes(object())))\n")
     out = subprocess.run([str(GATEWAY_PY), "-I", "-c", code, str(ROOT)], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.split() == ["3.12.16", "12"]
+    assert out.stdout.split() == ["3.12.16", "13"]
 
 
 # ---- B1: the shared read connection --------------------------------------------

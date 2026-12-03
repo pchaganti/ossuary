@@ -65,18 +65,21 @@ def window(since=None, until=None, *, now: datetime | None = None) -> tuple:
 
 
 # ---------------------------------------------------------------- replay
-def _inputs(conn):
+def _inputs(conn, repo_id=None):
+    """The claims and checks to project: the whole store, or the ones belonging to one repository."""
     kinds: dict = {}
     for r in conn.execute("SELECT claim_id, kind FROM anchors ORDER BY claim_id, anchor_id"):
         kinds.setdefault(r["claim_id"], []).append(r["kind"])
+    where, args = (" WHERE repo_id = ?", (repo_id,)) if repo_id else ("", ())
     claims = [trace_store.ProjectionClaim(r["claim_id"], r["repo_id"], r["subject"], r["predicate"], r["object"],
                                           r["written_at"], r["supersedes"], tuple(sorted(kinds.get(r["claim_id"], ()))))
               for r in conn.execute("SELECT claim_id, repo_id, subject, predicate, object, written_at, supersedes "
-                                    "FROM claims ORDER BY claim_id")]
+                                    "FROM claims" + where + " ORDER BY claim_id", args)]
+    kept = {c.claim_id for c in claims}
     checks = [trace_store.ProjectionCheck(r["check_id"], r["claim_id"], r["checked_at"], r["outcome"],
                                           r["head_at_check"], r["reran_tests"])
               for r in conn.execute("SELECT check_id, claim_id, checked_at, outcome, head_at_check, reran_tests "
-                                    "FROM checks ORDER BY check_id")]
+                                    "FROM checks ORDER BY check_id") if r["claim_id"] in kept]
     return claims, checks
 
 
@@ -159,10 +162,13 @@ def _entry(conn, claim, row, first_seen: str, claims_by_id: dict, final: dict) -
             "_order": (DEATH_ORDER.index(state), drift_time or first_seen, claim.claim_id)}
 
 
-def deaths(conn, since, until) -> list:
-    """The deaths in (since, until], in projection order, then first-drift time, then claim id."""
+def deaths(conn, since, until, repo_id=None) -> list:
+    """The deaths in (since, until], in projection order, then first-drift time, then claim id.
+
+    With `repo_id`, only that repository's beliefs are considered; without it, the whole store.
+    """
     since, until = window(since, until)
-    claims, checks = _inputs(conn)
+    claims, checks = _inputs(conn, repo_id)
     died = _died(claims, checks, since, until)
     if not died:
         return []
@@ -214,7 +220,7 @@ def _read_conn(data_dir) -> sqlite3.Connection | None:
     return conn
 
 
-def render(since, until, *, conn=None, data_dir=None) -> str:
+def render(since, until, *, conn=None, data_dir=None, repo_id=None) -> str:
     """Markdown for (since, until]. Pure over the store: the same store and window give the same bytes. Without
     `conn` it opens the app's own store read-only (`<app root>/data`); a missing store renders zero deaths."""
     since, until = window(since, until)
@@ -222,7 +228,7 @@ def render(since, until, *, conn=None, data_dir=None) -> str:
     if conn is None:
         own = _read_conn(data_dir or trace_store.data_dir_for(__file__))
     try:
-        entries = deaths(conn or own, since, until) if (conn or own) is not None else []
+        entries = deaths(conn or own, since, until, repo_id) if (conn or own) is not None else []
     finally:
         if own is not None:
             own.close()
@@ -253,10 +259,13 @@ def write_atomic(path: Path, text: str) -> None:
         raise
 
 
-def write(conn, since, until, *, repo_path=None, data_dir=None) -> dict:
-    """Render (since, until] and write it. Returns {path, deaths, since, until}. Never runs git."""
+def write(conn, since, until, *, repo_path=None, data_dir=None, repo_id=None) -> dict:
+    """Render (since, until] and write it. Returns {path, deaths, since, until}. Never runs git.
+
+    `repo_id` limits the report to one repository; the file still goes to `repo_path`'s memory/OBITUARY.md.
+    """
     since, until = window(since, until)
-    entries = deaths(conn, since, until)
+    entries = deaths(conn, since, until, repo_id)
     path = target(repo_path, data_dir)
     write_atomic(path, to_markdown(entries, since, until))
     return {"path": str(path), "deaths": len(entries), "since": since, "until": until}

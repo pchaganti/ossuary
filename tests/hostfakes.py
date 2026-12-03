@@ -1,6 +1,7 @@
 """A fake app context, request and response for the in-gateway routes. No host is imported or started."""
 import asyncio
 import json
+import os
 import threading
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -118,8 +119,9 @@ def world(tmp_path, repo):
 def record(data, repo, subject, obj, anchors, supersedes=None):
     conn = trace_store.open_store(data)
     try:
-        return trace_store.record_claim(conn, repo.path, ClaimInput("r", subject, "uses", obj, "test", anchors=tuple(anchors),
-                                                                    supersedes=supersedes),
+        repo_id = os.path.realpath(str(repo.path))   # the same id the routes and the hook read for this tree
+        return trace_store.record_claim(conn, repo.path, ClaimInput(repo_id, subject, "uses", obj, "test",
+                                                                    anchors=tuple(anchors), supersedes=supersedes),
                                         checker=validity.checker_for(repo.path)).claim_id
     finally:
         conn.close()

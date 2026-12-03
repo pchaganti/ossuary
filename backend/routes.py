@@ -111,6 +111,38 @@ def _repo(ctx):
     return trace_store.load_repo_path(_data_dir(ctx))
 
 
+def _named_repo(ctx, asked) -> str:
+    """The repository a caller names, or the configured one when it names none.
+
+    A path that is not a work tree is refused, because answering it from the configured repository would show
+    another repository's claims under this one's name.
+    """
+    if isinstance(asked, str) and asked.strip():
+        found = trace_store.repo_for(asked.strip())
+        if found is None:
+            raise ValueError(f"repo is not inside a git work tree: {asked}")
+        return found
+    return str(_repo(ctx))
+
+
+def _repo_arg(ctx, request) -> str:
+    """`?repo=` on a read. The gateway gives a route no session context, so the panel passes the repository."""
+    query = getattr(request, "query", None)
+    return _named_repo(ctx, query.get("repo") if query is not None else None)
+
+
+def _optional_repo(ctx, asked):
+    """The repository a caller names, else the configured one, else None when nothing is configured.
+
+    None reaches the obituary as the whole store, which is what a store with no repoPath still has; with a
+    configured repository the answer matches `/claims` and `/graveyard`, which also default to it.
+    """
+    if isinstance(asked, str) and asked.strip():
+        return _named_repo(ctx, asked)
+    configured = _repo_or_none(ctx)
+    return str(configured) if configured else None
+
+
 async def _body(request) -> dict:
     try:
         got = await request.json()
@@ -196,14 +228,16 @@ def _split(values) -> list:
     return out
 
 
-# The two read-model listings. They are the only whole-table readers outside `rebuild_dockets` and
-# `verify_integrity` (trace-store R14.3, exception dated November 22): a listing is a full read by nature,
+# The three read-model listings. They are the only whole-table readers outside `rebuild_dockets` and
+# `verify_integrity` (trace-store R14.3, exceptions dated November 22 and December 2): a listing is a full read by nature,
 # neither runs on a recall or validation hot path, and `/claims` is page-capped at `MAX_CLAIMS`.
 # Most recently changed first. With an index in the store the panel would otherwise show the 200 newest claim ids,
 # which after a refresh is the 200 last-indexed definitions and not the rows that just moved.
 _CLAIMS_SCAN = ("SELECT c.claim_id FROM claims c LEFT JOIN dockets d ON d.claim_id = c.claim_id "
                 "ORDER BY COALESCE(d.since, c.written_at) DESC, c.claim_id DESC")
 _DOCKETS_SCAN = "SELECT claim_id, state FROM dockets ORDER BY claim_id DESC"
+# One row per repository, for the picker both screens draw: grouped, so it reads no anchors and no checks.
+_REPOS_SCAN = "SELECT repo_id, count(*) AS claims, max(written_at) AS last FROM claims GROUP BY repo_id"
 
 
 def _with_pairs(views: list) -> list:
@@ -239,7 +273,8 @@ def make_claims(deps):
             unknown = states - set(trace_store.DOCKET_STATES)
             if unknown:
                 return _error(deps, 400, f"unknown state {sorted(unknown)}")
-            root = os.path.realpath(_repo(ctx)) if scopes else None
+            repo_id = os.path.realpath(_repo_arg(ctx, request))
+            root = repo_id if scopes else None
             scopes = [trace_store.normalize_repo_path(root, s) for s in scopes]
             conn = _read_conn(deps, ctx)
             if conn is None:
@@ -247,6 +282,8 @@ def make_claims(deps):
             out = []
             for row in conn.execute(_CLAIMS_SCAN):
                 claim = trace_store.get_claim(conn, row["claim_id"])
+                if claim.repo_id != repo_id:
+                    continue
                 docket = trace_store.get_docket(conn, claim.claim_id)
                 if states and (docket is None or docket.state not in states):
                     continue
@@ -257,10 +294,10 @@ def make_claims(deps):
                 view["paths"] = sorted(set(_anchor_paths(anchors)))
                 out.append(view)
             return deps.respond({"claims": _with_pairs(out)[:limit], "total": len(out)}, 200)
-        except trace_store.InvalidAnchorPath as exc:
+        except (trace_store.InvalidAnchorPath, ValueError) as exc:
             return _error(deps, 400, str(exc))
-        except ValueError as exc:
-            return _error(deps, 400, str(exc))
+        except trace_store.RepoNotConfigured as exc:
+            return _error(deps, 409, f"no repository is configured: {exc}")
         except Exception as exc:
             log.exception("ossuary: GET claims failed")
             return _error(deps, 500, f"{type(exc).__name__}: {exc}")
@@ -323,6 +360,7 @@ def _settled(conn, claim, docket):
 def make_graveyard(deps):
     async def graveyard(request, ctx):
         try:
+            repo_id = os.path.realpath(_repo_arg(ctx, request))
             conn = _read_conn(deps, ctx)
             if conn is None:
                 return deps.respond({"claims": []}, 200)
@@ -331,12 +369,18 @@ def make_graveyard(deps):
                 if row["state"] in GRAVEYARD_EXCLUDED:
                     continue
                 claim = trace_store.get_claim(conn, row["claim_id"])
+                if claim.repo_id != repo_id:
+                    continue
                 docket = trace_store.get_docket(conn, row["claim_id"])
                 commit, at, replaced_by = _settled(conn, claim, docket)
                 out.append({"claim_id": claim.claim_id, "recorded_text": claim.claim_text, "state": docket.state,
                             "replaced_by": replaced_by, "settled_commit": commit, "settled_at": at})
             out.sort(key=lambda r: (r["settled_at"] or "", r["claim_id"]), reverse=True)
             return deps.respond({"claims": out}, 200)
+        except (trace_store.InvalidAnchorPath, ValueError) as exc:
+            return _error(deps, 400, str(exc))
+        except trace_store.RepoNotConfigured as exc:
+            return _error(deps, 409, f"no repository is configured: {exc}")
         except Exception as exc:
             log.exception("ossuary: GET graveyard failed")
             return _error(deps, 500, f"{type(exc).__name__}: {exc}")
@@ -403,7 +447,7 @@ def make_obituary_write(deps):
             body = await _body(request)
             since, until = obituary.window(body.get("since"), body.get("until"))
             data_dir = _data_dir(ctx)
-            repo = _repo_or_none(ctx)
+            repo = _optional_repo(ctx, body.get("repo"))
             if repo is None and data_dir is None:
                 return _no_data_dir(deps)
             conn = _read_conn(deps, ctx)
@@ -413,9 +457,12 @@ def make_obituary_write(deps):
                     path = obituary.target(repo, data_dir)
                     obituary.write_atomic(path, obituary.to_markdown([], since, until))
                     return {"path": str(path), "deaths": 0, "since": since, "until": until}
-                return obituary.write(conn, since, until, repo_path=repo, data_dir=data_dir)
+                return obituary.write(conn, since, until, repo_path=repo, data_dir=data_dir,
+                                      repo_id=os.path.realpath(repo) if repo else None)
             return deps.respond(await asyncio.to_thread(run), 200)
         except obituary.WindowError as exc:
+            return _error(deps, 400, str(exc))
+        except (ValueError, trace_store.InvalidAnchorPath) as exc:
             return _error(deps, 400, str(exc))
         except Exception as exc:
             log.exception("ossuary: POST obituary failed")
@@ -428,10 +475,14 @@ def make_obituary_read(deps):
         try:
             q = request.query
             since, until = obituary.window(q.get("since") or None, q.get("until") or None)
+            repo = _optional_repo(ctx, q.get("repo"))
             conn = _read_conn(deps, ctx)
-            entries = [] if conn is None else obituary.deaths(conn, since, until)
+            entries = [] if conn is None else obituary.deaths(conn, since, until,
+                                                              os.path.realpath(repo) if repo else None)
             return deps.respond([obituary.public(e) for e in entries], 200)
         except obituary.WindowError as exc:
+            return _error(deps, 400, str(exc))
+        except (ValueError, trace_store.InvalidAnchorPath) as exc:
             return _error(deps, 400, str(exc))
         except Exception as exc:
             log.exception("ossuary: GET obituary failed")
@@ -483,7 +534,7 @@ def make_index(deps):
             data_dir = _data_dir(ctx)
             if data_dir is None:
                 return _no_data_dir(deps)
-            repo = str(_repo(ctx))
+            repo = _named_repo(ctx, (await _body(request)).get("repo"))
 
             def run():
                 conn = trace_store.open_store(data_dir)
@@ -495,6 +546,8 @@ def make_index(deps):
                 finally:
                     conn.close()
             return deps.respond(await asyncio.to_thread(run), 200)
+        except ValueError as exc:
+            return _error(deps, 400, str(exc))
         except trace_store.RepoNotConfigured as exc:
             return _error(deps, 409, f"no repository is configured: {exc}")
         except trace_store.TraceStoreError as exc:
@@ -503,6 +556,30 @@ def make_index(deps):
             log.exception("ossuary: POST index failed")
             return _error(deps, 500, f"{type(exc).__name__}: {exc}")
     return index_now
+
+
+def make_repos(deps):
+    """The repositories this install holds claims about, and the configured one even while it is still empty.
+
+    The panel's list: a route cannot see the session's workspace, so the user names a repository here and every
+    read then carries it as `?repo=`.
+    """
+    async def repos(request, ctx):
+        try:
+            configured = _repo_or_none(ctx)
+            conn = _read_conn(deps, ctx)
+            counts = {} if conn is None else {
+                row["repo_id"]: (row["claims"], row["last"]) for row in conn.execute(_REPOS_SCAN)}
+            out = [{"repo_id": rid, "claims": n, "last_written_at": last} for rid, (n, last) in counts.items()]
+            if configured and os.path.realpath(configured) not in counts:
+                out.append({"repo_id": os.path.realpath(configured), "claims": 0, "last_written_at": None})
+            first = os.path.realpath(configured) if configured else None
+            out.sort(key=lambda r: (r["repo_id"] != first, r["repo_id"]))
+            return deps.respond({"repos": out, "configured": first}, 200)
+        except Exception as exc:
+            log.exception("ossuary: GET repos failed")
+            return _error(deps, 500, f"{type(exc).__name__}: {exc}")
+    return repos
 
 
 def make_pending_filter(deps):
@@ -627,6 +704,7 @@ def register_routes(ctx, *, respond=None) -> list:
         Route("GET", "/claims", make_claims(deps)),
         Route("GET", "/claims/{claim_id}", make_claim(deps)),
         Route("GET", "/graveyard", make_graveyard(deps)),
+        Route("GET", "/repos", make_repos(deps)),
         Route("POST", "/recheck", make_recheck(deps)),
         Route("POST", "/sweep", make_sweep(deps)),
         Route("POST", "/claims-for", make_claims_for(deps)),

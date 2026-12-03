@@ -249,10 +249,16 @@ Acceptance criteria:
 3. The two full-scan operations, `rebuild_dockets` and `verify_integrity`, SHALL be the only code paths that read a whole table. A test asserts no other function's statements produce a `SCAN` of `claims`, `anchors` or `checks`.
 4. WHEN a new named query is added to `trace_store.py` THEN a test SHALL fail until its plan is registered (the test enumerates the module's query constants).
 
-Exception, November 22: the two read-model listings, `GET /claims` and `GET /graveyard`, read whole tables
+Exception, November 22: the read-model listings `GET /claims` and `GET /graveyard` read whole tables
 through `routes._CLAIMS_SCAN` and `routes._DOCKETS_SCAN`. A listing is a full read by nature, neither runs
 on a recall or validation hot path, and `/claims` is page-capped at `MAX_CLAIMS`. The enumeration test
-fails on any third whole-table reader. Paginating `/graveyard` is the cut if the ledger outgrows the page.
+fails on any whole-table reader that is not registered here. Paginating `/graveyard` is the cut if the
+ledger outgrows the page.
+
+Exception, December 2: `GET /repos` reads `claims` through `routes._REPOS_SCAN`, grouped to one row per
+repository, so the Docket and Graveyard can offer a repository picker. It is the same kind of listing as
+the two above: it runs when a screen opens, it reads no anchors and no checks, and its result is as long as
+the number of repositories the ledger holds.
 
 ### R15. Tickets
 

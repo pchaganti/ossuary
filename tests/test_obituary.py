@@ -2,6 +2,7 @@
 repositories only; no gateway, no network, no model."""
 import filecmp
 import json
+import os
 import subprocess
 import time
 import unicodedata
@@ -16,6 +17,28 @@ from tests.gitrepo import GitRepo
 from tests.hostfakes import Cron, Request, blob, call, make_ctx, record, world
 
 ONE = "def cited():\n    return 1\n"
+
+
+def test_deaths_can_be_limited_to_one_repository(env, tmp_path):
+    repo, data = env
+    here = record(data, repo, "A.here", "1", [blob("src/a.py")])
+    other = GitRepo(tmp_path / "other")
+    other.commit({"src/a.py": "a = 1\n"})
+    there = record(data, other, "A.there", "1", [blob("src/a.py")])
+    t0 = now()
+    repo.commit({"src/a.py": "a = 2\n"})
+    other.commit({"src/a.py": "a = 3\n"})
+    check(data, repo, here)
+    check(data, other, there)
+    t1 = now()
+    conn = ts.open_store(data)
+    try:
+        both = obituary.deaths(conn, t0, t1)
+        only_other = obituary.deaths(conn, t0, t1, os.path.realpath(str(other.path)))
+    finally:
+        conn.close()
+    assert {e["claim_id"] for e in both} == {here, there}
+    assert [e["claim_id"] for e in only_other] == [there]
 
 
 def test_this_checkout_ignores_the_obituary_written_into_it():
