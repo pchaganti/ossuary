@@ -68,10 +68,47 @@ def test_tools_list_is_exactly_five_and_schemas_match_the_table():
     assert required == {"record_claim": {"subject", "predicate", "object", "anchors"}, "recall_claims": {"query"},
                         "validate_claim": {"claim_id"}, "supersede_claim": {"old_claim_id", "new_claim_id"},
                         "get_obligations": set()}
-    assert props == {"record_claim": {"subject", "predicate", "object", "anchors", "supersedes"},
-                     "recall_claims": {"query", "scope_paths", "limit"}, "validate_claim": {"claim_id", "rerun_tests"},
-                     "supersede_claim": {"old_claim_id", "new_claim_id"}, "get_obligations": {"scope_paths"}}
+    assert props == {"record_claim": {"subject", "predicate", "object", "anchors", "supersedes", "repo"},
+                     "recall_claims": {"query", "scope_paths", "limit", "repo"},
+                     "validate_claim": {"claim_id", "rerun_tests", "repo"},
+                     "supersede_claim": {"old_claim_id", "new_claim_id"}, "get_obligations": {"scope_paths", "repo"}}
     assert all(s["additionalProperties"] is False for s in listed.values())
+
+
+# ---- one install, any repository ---------------------------------------------------
+def test_repo_argument_records_into_that_repository(env, tmp_path):
+    other = rb.linear(tmp_path / "repo2")
+    out = rec(env, repo=str(other.repo.path))
+    assert ts.get_claim(env.ctx.conn(), out["claim_id"]).repo_id == os.path.realpath(str(other.repo.path))
+
+
+def test_an_absolute_anchor_path_names_the_repository(env, tmp_path):
+    other = rb.linear(tmp_path / "repo2")
+    out = rec(env, anchors=[{"kind": "path_blob", "path": str(other.repo.path / P)}])
+    claim = ts.get_claim(env.ctx.conn(), out["claim_id"])
+    assert claim.repo_id == os.path.realpath(str(other.repo.path))
+    assert claim.scope_paths == (P,), "the anchor is stored root-relative"
+
+
+def test_recall_stays_inside_the_named_repository(env, tmp_path):
+    other = rb.linear(tmp_path / "repo2")
+    mine, theirs = rec(env), rec(env, repo=str(other.repo.path), obj="O2")
+    got = ok(env, "recall_claims", query="uses", repo=str(other.repo.path))
+    returned = {c["claim_id"] for c in got["current"]} | {c["claim_id"] for c in got["history"]}
+    assert theirs["claim_id"] in returned and mine["claim_id"] not in returned
+
+
+def test_validate_runs_in_the_claims_own_repository(env, tmp_path):
+    other = rb.linear(tmp_path / "repo2")
+    out = rec(env, repo=str(other.repo.path))
+    # repoPath still names the first repository; a commit there must not make this belief read stale.
+    env.repo.commit({P: rb.PY_BODY.format(n=42)}, "drift in the configured repository")
+    assert ok(env, "validate_claim", claim_id=out["claim_id"])["state"] == "VALID"
+
+
+def test_a_repo_that_is_not_a_work_tree_is_an_error(env, tmp_path):
+    err, text = call(env, "recall_claims", query="uses", repo=str(tmp_path / "nowhere"))
+    assert err and "git work tree" in text
 
 
 # ---- record_claim ----------------------------------------------------------------

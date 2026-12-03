@@ -25,7 +25,11 @@ NO_OBLIGATION = ("VALID", "QUARANTINED", "SUPERSEDED")
 
 
 class Context:
-    """The store connection and the repository, resolved from the data directory only."""
+    """The store connection and the default repository, resolved from the data directory.
+
+    The repository is no longer only the data directory's `repoPath`: a call may name its own repository, and the
+    rest of the resolution lives in `resolve_repo`. This is the fallback for a call that names none.
+    """
 
     def __init__(self, data_dir):
         self.data_dir = data_dir
@@ -54,12 +58,22 @@ class UnknownTool(KeyError):
 
 
 # ---------------------------------------------------------------- record_claim
+def _anchor_path(raw: str, root: str) -> str:
+    """An anchor may name its file absolutely, which is how a host names one; the store keeps it root-relative."""
+    if os.path.isabs(raw):
+        real_root = os.path.realpath(root)
+        real = os.path.realpath(raw)
+        if real.startswith(real_root + os.sep):
+            return os.path.relpath(real, real_root)
+    return raw
+
+
 def _anchor_input(a: dict, repo: str, head: str, root: str):
     kind = a["kind"]
     if kind == "path_blob":
-        return trace_store.AnchorInput("path_blob", path=trace_store.normalize_repo_path(root, a["path"]))
+        return trace_store.AnchorInput("path_blob", path=trace_store.normalize_repo_path(root, _anchor_path(a["path"], root)))
     if kind == "symbol_span":
-        path = trace_store.normalize_repo_path(root, a["path"])
+        path = trace_store.normalize_repo_path(root, _anchor_path(a["path"], root))
         span = validity.compute_span_sha(repo, head, path, a["symbol"])  # the engine's function, not ours
         if span is None:
             raise trace_store.AnchorNotFound(
@@ -70,7 +84,8 @@ def _anchor_input(a: dict, repo: str, head: str, root: str):
         file_part, sep, rest = a["test_node"].partition("::")
         if not sep or not rest.strip():
             raise trace_store.InvalidAnchor(f"record_claim: test_node must be '<path>::<name>', got {a['test_node']!r}.")
-        return trace_store.AnchorInput("test_node", test_node=trace_store.normalize_repo_path(root, file_part) + "::" + rest)
+        return trace_store.AnchorInput("test_node",
+                                       test_node=trace_store.normalize_repo_path(root, _anchor_path(file_part, root)) + "::" + rest)
     return trace_store.AnchorInput(kind, value=a["value"])
 
 
@@ -85,8 +100,45 @@ def _scope_of(anchors) -> tuple:
     return tuple(sorted(out))
 
 
+def _claim_repo(conn, claim_id) -> str | None:
+    """The repository a stored claim belongs to, when its id still names a work tree."""
+    rec = trace_store.get_claim(conn, claim_id) if claim_id else None
+    return trace_store.repo_for(rec.repo_id) if rec is not None else None
+
+
+def _anchor_repo(anchors, scopes) -> str | None:
+    """The tree an absolute anchor or scope path names. A relative path says nothing about which repository."""
+    for path in (*(x.get("path") for x in anchors or ()), *(scopes or ())):
+        if isinstance(path, str) and os.path.isabs(path):
+            found = trace_store.repo_for(path if os.path.isdir(path) else os.path.dirname(path))
+            if found:
+                return found
+    return None
+
+
+def resolve_repo(ctx: Context, a: dict, conn=None) -> str:
+    """The repository this call is about.
+
+    In order: an explicit `repo`, then the repository the named claim belongs to, then the tree an absolute anchor
+    or scope path is in, then repoPath. A host gives an MCP server no session context, so the argument is how one
+    install answers for whichever repository a chat is working in.
+    """
+    explicit = a.get("repo")
+    if explicit:
+        found = trace_store.repo_for(explicit)
+        if found is None:
+            raise trace_store.RepoNotConfigured(f"repo {explicit} is not a git work tree")
+        return found
+    for key in ("claim_id", "old_claim_id", "new_claim_id"):
+        found = _claim_repo(conn, a.get(key)) if conn is not None else None
+        if found:
+            return found
+    found = _anchor_repo(a.get("anchors"), a.get("scope_paths"))
+    return found or ctx.repo()
+
+
 def record_claim(ctx: Context, a: dict):
-    repo = ctx.repo()
+    repo = resolve_repo(ctx, a)
     conn = ctx.conn()
     root = trace_store.repo_root(repo)
     head = trace_store.resolve_head(repo)
@@ -100,7 +152,7 @@ def record_claim(ctx: Context, a: dict):
 
 # ---------------------------------------------------------------- recall_claims
 def recall_claims(ctx: Context, a: dict):
-    repo = ctx.repo()
+    repo = resolve_repo(ctx, a)
     return recall.recall_claims(ctx.conn(), repo, ctx.repo_id(repo), a["query"],
                                 scope_paths=a["scope_paths"], limit=a["limit"])
 
@@ -119,8 +171,8 @@ def _detail_of(outcome):
 
 
 def validate_claim(ctx: Context, a: dict):
-    repo = ctx.repo()
     conn = ctx.conn()
+    repo = resolve_repo(ctx, a, conn)
     if trace_store.get_claim(conn, a["claim_id"]) is None:
         raise trace_store.UnknownClaim(f"validate_claim: no claim {a['claim_id']}; recall_claims lists the ids.")
     outcome = validity.check_claim(conn, repo, a["claim_id"], rerun_tests=a["rerun_tests"])
@@ -217,7 +269,7 @@ def _obligation(conn, claim, docket, anchors, blocks) -> str:
 
 def get_obligations(ctx: Context, a: dict):
     conn = ctx.conn()
-    repo = ctx.repo()
+    repo = resolve_repo(ctx, a, conn)
     scope = recall.check_scope(os.path.realpath(repo), a["scope_paths"])
     rows = trace_store.list_dockets(conn, ctx.repo_id(repo), OBLIGATION_ORDER)
     rows.sort(key=lambda d: (OBLIGATION_ORDER.index(d.state), d.claim_id))

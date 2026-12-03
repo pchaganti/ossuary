@@ -27,6 +27,8 @@ class ArgError(ValueError):
 _STRING = {"type": "string", "minLength": 1, "maxLength": MAX_TEXT}
 _SCOPE = {"type": "array", "items": _STRING, "maxItems": MAX_SCOPE_PATHS,
           "description": "Repository-relative paths. A directory matches the files below it."}
+_REPO = {**_STRING, "description": ("Absolute path of the repository this call is about. Defaults to the tree "
+                                  "the claim or an absolute anchor path names, then to repoPath.")}
 _ANCHOR = {
     "type": "object",
     "properties": {
@@ -49,7 +51,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "subject": _STRING, "predicate": _STRING, "object": _STRING,
+                "subject": _STRING, "predicate": _STRING, "object": _STRING, "repo": _REPO,
                 "anchors": {"type": "array", "items": _ANCHOR, "minItems": 1, "maxItems": MAX_ANCHORS},
                 "supersedes": {**_STRING, "description": "claim_id of the belief this one replaces."},
             },
@@ -64,7 +66,7 @@ TOOLS = [
                         "not current. A recall that serves a VALID claim for a path also lets that path be edited."),
         "inputSchema": {
             "type": "object",
-            "properties": {"query": _STRING, "scope_paths": _SCOPE,
+            "properties": {"query": _STRING, "scope_paths": _SCOPE, "repo": _REPO,
                            "limit": {"type": "integer", "minimum": 1}},
             "required": ["query"],
             "additionalProperties": False,
@@ -76,7 +78,7 @@ TOOLS = [
                         "found, and when the check was made. With rerun_tests true, each cited test runs once."),
         "inputSchema": {
             "type": "object",
-            "properties": {"claim_id": _STRING, "rerun_tests": {"type": "boolean"}},
+            "properties": {"claim_id": _STRING, "rerun_tests": {"type": "boolean"}, "repo": _REPO},
             "required": ["claim_id"],
             "additionalProperties": False,
         },
@@ -99,7 +101,7 @@ TOOLS = [
                         "VALID, excluding QUARANTINED and SUPERSEDED. Read-only; it runs no check."),
         "inputSchema": {
             "type": "object",
-            "properties": {"scope_paths": _SCOPE},
+            "properties": {"scope_paths": _SCOPE, "repo": _REPO},
             "additionalProperties": False,
         },
     },
@@ -121,6 +123,10 @@ def _scope(tool: str, value):
     if not isinstance(value, list) or len(value) > MAX_SCOPE_PATHS:
         raise ArgError(f"{tool}: scope_paths must be a list of at most {MAX_SCOPE_PATHS} paths.")
     return [_text(tool, "scope_paths entry", v) for v in value]
+
+
+def _optional_text(tool: str, name: str, value):
+    return None if value is None else _text(tool, name, value)
 
 
 def _only(tool: str, args: dict, allowed: tuple) -> None:
@@ -149,9 +155,10 @@ def _anchor(i: int, raw) -> dict:
 
 
 def _validate_record_claim(args: dict) -> dict:
-    allowed = ("subject", "predicate", "object", "anchors", "supersedes")
+    allowed = ("subject", "predicate", "object", "anchors", "supersedes", "repo")
     _only("record_claim", args, allowed)
     out = {n: _text("record_claim", n, args.get(n)) for n in ("subject", "predicate", "object")}
+    out["repo"] = _optional_text("record_claim", "repo", args.get("repo"))
     anchors = args.get("anchors")
     if not isinstance(anchors, list) or not anchors:
         raise ArgError("record_claim: anchors must be a list with at least one anchor; "
@@ -165,20 +172,22 @@ def _validate_record_claim(args: dict) -> dict:
 
 
 def _validate_recall_claims(args: dict) -> dict:
-    _only("recall_claims", args, ("query", "scope_paths", "limit"))
+    _only("recall_claims", args, ("query", "scope_paths", "limit", "repo"))
     limit = args.get("limit")
     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int)):
         raise ArgError("recall_claims: limit must be an integer.")
     return {"query": _text("recall_claims", "query", args.get("query")),
-            "scope_paths": _scope("recall_claims", args.get("scope_paths")), "limit": limit}
+            "scope_paths": _scope("recall_claims", args.get("scope_paths")), "limit": limit,
+            "repo": _optional_text("recall_claims", "repo", args.get("repo"))}
 
 
 def _validate_validate_claim(args: dict) -> dict:
-    _only("validate_claim", args, ("claim_id", "rerun_tests"))
+    _only("validate_claim", args, ("claim_id", "rerun_tests", "repo"))
     rerun = args.get("rerun_tests", False)
     if not isinstance(rerun, bool):
         raise ArgError("validate_claim: rerun_tests must be true or false.")
-    return {"claim_id": _text("validate_claim", "claim_id", args.get("claim_id")), "rerun_tests": rerun}
+    return {"claim_id": _text("validate_claim", "claim_id", args.get("claim_id")), "rerun_tests": rerun,
+            "repo": _optional_text("validate_claim", "repo", args.get("repo"))}
 
 
 def _validate_supersede_claim(args: dict) -> dict:
@@ -187,8 +196,9 @@ def _validate_supersede_claim(args: dict) -> dict:
 
 
 def _validate_get_obligations(args: dict) -> dict:
-    _only("get_obligations", args, ("scope_paths",))
-    return {"scope_paths": _scope("get_obligations", args.get("scope_paths"))}
+    _only("get_obligations", args, ("scope_paths", "repo"))
+    return {"scope_paths": _scope("get_obligations", args.get("scope_paths")),
+            "repo": _optional_text("get_obligations", "repo", args.get("repo"))}
 
 
 _VALIDATORS = {
