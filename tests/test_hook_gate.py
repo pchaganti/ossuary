@@ -544,11 +544,22 @@ def test_doctor_names_the_missing_server_and_the_repair_and_exits_1(tmp_path):
 
 
 def test_doctor_passes_with_hooks_and_a_resolvable_entry(tmp_path):
+    """Green with hooks registered, an MCP entry that answers and a ledger that holds claims.
+
+    The installed copy is built here on purpose. `data_dir` prefers `~/.kiro/crew/apps/<name>`, and without one the
+    doctor falls back to this checkout's own `data/config.json`, so a developer whose `data/ledger/` was emptied
+    failed this test for local state that has nothing to do with the behaviour it covers.
+    """
     crew, agents = tmp_path / "crew", tmp_path / ".kiro" / "agents"
     agents.mkdir(parents=True)
     (agents / "kirocrew.json").write_text(json.dumps({"mcpServers": {"ossuary:ossuary": {
         "command": sys.executable, "args": ["-s", str(ROOT / "mcp" / "server.py")]}}}))
     register_hooks.upsert_hooks(crew / "hooks.json", register_hooks.hook_entries(register_hooks.preferred()))
+    app = crew / "apps" / "ossuary"
+    (app / "data").mkdir(parents=True)
+    (app / "app.json").write_text(json.dumps({"name": "ossuary"}))
+    (app / "data" / "config.json").write_text(json.dumps({"repoPath": "/tmp/installed-repo"}))
+    _indexed_claim(app, "a.py")
     env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(crew))
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
                        timeout=60, env=env)
