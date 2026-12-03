@@ -23,8 +23,8 @@
   --oss-t-chip: 120ms;
   --oss-t-band: 180ms;
   --oss-mono: "SF Mono", ui-monospace, Menlo, monospace;
-  /* The host SDK PageHeader pads its title 24px (measured in the dashboard at 1300px), so every row and bar inside
-     the app carries the same inset: one gutter, under the title, on both surfaces. */
+  /* The host SDK PageHeader pads its title 24px, and 16px below a 768px viewport (both measured in the dashboard),
+     so every row and bar inside the app carries the same inset: one gutter, under the title, on both surfaces. */
   --oss-gutter: 24px;
 }
 
@@ -52,6 +52,13 @@
   .oss-root {
     --oss-t-chip: 0ms;
     --oss-t-band: 0ms;
+  }
+}
+
+/* The header's gutter narrows at the same breakpoint, so the rows keep starting under the title on a phone. */
+@media (max-width: 767px) {
+  .oss-root {
+    --oss-gutter: 16px;
   }
 }
 

@@ -50,6 +50,7 @@ def test_the_panel_bundle_carries_the_one_tagline_and_its_dim_rule():
     # One gutter: the host PageHeader pads its title 24px, so the app's own bars and rows carry the same inset and
     # the tagline starts under the title instead of on the panel edge.
     assert "--oss-gutter: 24px" in css
+    assert "max-width: 767px" in css and "--oss-gutter: 16px" in css.split("max-width: 767px", 1)[1].split("}", 1)[0]
     for cls in (".oss-bar", ".oss-row", ".oss-grave", ".oss-filterline", ".oss-inspector", ".oss-month"):
         block = css.split("\n" + cls + " {", 1)[1].split("}", 1)[0]
         assert "var(--oss-gutter)" in block, cls
