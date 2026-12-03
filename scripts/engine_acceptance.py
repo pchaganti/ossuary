@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the checks in docs/engine-acceptance.md against generated repositories and print the raw evidence.
+"""Run the engine acceptance checks against generated repositories and print the raw evidence.
 
 Every check drives scripts/ossuary_cli.py (the functions the MCP tools will call) or git directly, prints each
 command and its output, then PASS or FAIL. Nothing touches the network; repositories are built in a temporary
