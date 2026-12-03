@@ -43,9 +43,16 @@ def test_the_panel_bundle_carries_the_one_tagline_and_its_dim_rule():
     assert f'className: "oss-tagline",\n\t\t\t\t\tchildren: "{tagline}"' in panel
     for name in ("index.mjs", "docket-panel.mjs"):
         assert "oss-tagline" in (DIST / name).read_text(encoding="utf-8"), name
-    rule = (SRC / "ossuary.css").read_text(encoding="utf-8").split(".oss-tagline {", 1)[1].split("}", 1)[0]
-    for decl in ("font-size: 12px", "color: var(--oss-dim)", "margin: 2px 0 12px", "padding: 0 24px"):
+    css = (SRC / "ossuary.css").read_text(encoding="utf-8")
+    rule = css.split(".oss-tagline {", 1)[1].split("}", 1)[0]
+    for decl in ("font-size: 12px", "color: var(--oss-dim)", "margin: 2px 0 12px", "padding: 0 var(--oss-gutter)"):
         assert decl in rule, decl
+    # One gutter: the host PageHeader pads its title 24px, so the app's own bars and rows carry the same inset and
+    # the tagline starts under the title instead of on the panel edge.
+    assert "--oss-gutter: 24px" in css
+    for cls in (".oss-bar", ".oss-row", ".oss-grave", ".oss-filterline", ".oss-inspector", ".oss-month"):
+        block = css.split("\n" + cls + " {", 1)[1].split("}", 1)[0]
+        assert "var(--oss-gutter)" in block, cls
 
 
 def test_bundles_import_only_host_modules():
