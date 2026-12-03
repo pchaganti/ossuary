@@ -84,13 +84,19 @@ h1 span{color:var(--accent)}
 .chip.unverifiable{color:var(--unverifiable);border-color:rgba(210,153,34,.5);background:rgba(210,153,34,.12)}
 .chip.gone{color:#A7B0BA;border-color:rgba(72,79,88,.7);background:rgba(72,79,88,.25)}
 .chip.quarantined{color:#A7B0BA;border-color:rgba(48,54,61,.9);background:repeating-linear-gradient(135deg,rgba(48,54,61,.5) 0 4px,rgba(48,54,61,.2) 4px 8px)}
-.proof-strip{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.proof-grid{display:grid;grid-template-columns:repeat(4,1fr)}
-.proof{padding:26px 24px;border-right:1px solid var(--line)}
-.proof:first-child{padding-left:0}
-.proof:last-child{border-right:0}
-.proof strong{display:block;font:600 30px/1.2 var(--mono);letter-spacing:-.04em}
-.proof span{color:var(--muted);font-size:13px}
+.lede code{font-size:.88em;color:var(--text)}
+.transit{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface)}
+.transit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,.55fr) minmax(0,1fr);gap:18px;align-items:center;padding:22px 0 18px}
+.transit-head{grid-column:1/-1;display:flex;justify-content:space-between;gap:16px;margin:0;color:var(--dim);font:11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.transit-card{display:flex;align-items:baseline;gap:12px;min-width:0}
+.transit-card strong{font:500 clamp(20px,2.4vw,30px)/1.1 var(--mono);letter-spacing:-.04em}
+.transit-card .at{color:var(--dim);font:11px/1.4 var(--mono)}
+.transit-card .chip{flex:none}
+.transit-band{position:relative;display:flex;align-items:center;justify-content:center;min-height:34px}
+.transit-band::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:var(--stale)}
+.transit-band span{position:relative;padding:4px 8px;background:var(--surface);color:#F08A4B;font:10px/1.4 var(--mono);letter-spacing:.08em;white-space:nowrap}
+.transit-claim{grid-column:1/-1;margin:0;color:var(--muted);font-size:14px}
+.transit-claim code{color:var(--text);font-size:13px}
 .section{padding:88px 0;border-bottom:1px solid var(--line)}
 .section-head{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:56px;margin-bottom:44px}
 h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04em;font-weight:650}
@@ -99,7 +105,16 @@ h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04e
 .frame-bar{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .frame-bar i{width:8px;height:8px;border-radius:50%;background:var(--line)}
 .frame-bar span{margin-left:8px;color:var(--dim);font:11px/1 var(--mono)}
-.video-frame video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.player{position:relative}
+.player .poster{display:block;width:100%;aspect-ratio:16/9}
+.player video{position:absolute;inset:0;width:100%;height:100%;background:#000}
+.player .play{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:none;align-items:center;gap:10px;min-height:46px;padding:0 20px;border:1px solid rgba(230,232,235,.25);border-radius:999px;background:rgba(230,232,235,.94);color:#0B0D10;font-weight:650;font-size:14px;white-space:nowrap;cursor:pointer}
+.player .play:hover{background:var(--accent);border-color:var(--accent);color:#180B03}
+html.js .player video{opacity:0;pointer-events:none;transition:opacity .3s}
+html.js .player.playing video{opacity:1;pointer-events:auto}
+html.js .player.playing .play{display:none}
+html.js .player .poster{cursor:pointer}
+html.js .player .play{display:inline-flex}
 .caption{display:flex;justify-content:space-between;gap:24px;margin:14px 0 0;color:var(--dim);font:12px/1.6 var(--mono)}
 .layers{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .layer{padding:28px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -113,9 +128,20 @@ h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04e
 .step .number{color:var(--accent);font:12px/1 var(--mono)}
 .step h3{margin:16px 0 8px;font-size:20px;letter-spacing:-.02em}
 .step p{margin:0;color:var(--muted);font-size:15px}
-.states{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.state{min-height:150px;padding:18px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
-.state p{margin:16px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+.state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.state-group{padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.group-label{display:flex;justify-content:space-between;gap:12px;margin:0;color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.state-group h3{margin:12px 0 6px;font-size:19px;letter-spacing:-.02em}
+.group-note{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.55}
+.state-line{margin:9px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+.state-line .chip{margin-right:8px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.compare-card{padding:28px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.compare-card .label{margin:0;color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.compare-card:nth-child(2) .label{color:var(--accent)}
+.compare-claim{margin:18px 0 0;font-size:18px;letter-spacing:-.015em}
+.compare-meta{margin:16px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
+.drift-note{margin:18px 0 0;color:var(--text);font-size:14px}
 .drift{margin-bottom:24px;padding:28px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .drift-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .drift-head code{color:var(--dim);font-size:11px}
@@ -153,11 +179,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 @media (max-width:960px){
   .hero{grid-template-columns:1fr;gap:44px;padding-top:64px}
   .section-head{grid-template-columns:1fr;gap:24px}
-  .states{grid-template-columns:repeat(2,1fr)}
-  .proof-grid{grid-template-columns:repeat(2,1fr)}
-  .proof:nth-child(2){border-right:0}
-  .proof:nth-child(-n+2){border-bottom:1px solid var(--line)}
-  .proof:nth-child(3){padding-left:0}
+  .state-groups,.compare{grid-template-columns:1fr}
 }
 @media (max-width:680px){
   .shell{width:min(100% - 32px,1180px)}
@@ -170,8 +192,8 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   .drift-band{min-height:56px}
   .drift-head{align-items:flex-start;flex-direction:column}
   .layers,.steps{grid-template-columns:1fr}
-  .states{grid-template-columns:1fr}
-  .state{min-height:0}
+  .transit-grid{grid-template-columns:1fr}
+  .transit-band{min-height:30px}
   .install{padding:32px 20px}
   .command{align-items:stretch;flex-direction:column;padding:12px}
   .command code{white-space:normal;overflow-wrap:anywhere;padding:6px}
@@ -201,32 +223,37 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
     <div>
       <p class="eyebrow">Kiroween 2026 · Kiro Crew app</p>
       <h1>Memory that knows when the <span>code moved.</span></h1>
-      <p class="lede">Ossuary anchors every agent belief to a commit, a blob, and a test. When the tree changes, recall returns the state with the claim instead of serving it as current.</p>
+      <p class="lede">Your agent's notes say <code>PaymentProviderV1</code>. The code says <code>V2</code>. The note is still confident. Ossuary returns it as <code>STALE</code>, with the commit that moved the code.</p>
       <div class="actions">
         <a class="button primary" href="#install">Install the app</a>
         <a class="button secondary" href="#demo">Watch the demo · 1:09</a>
       </div>
-      <p class="micro">Kiro Crew 0.14.0+ · Apache-2.0 · Python 3.11+ · Any repository per install</p>
+      <p class="micro">Kiro Crew 0.14.0+ · Apache-2.0 · Python 3.11+ · One install, any repository</p>
     </div>
     <div class="hero-demo" id="demo">
       <div class="video-frame">
         <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i><span>Ossuary / recorded demo · 1:09</span></div>
-        <video controls preload="metadata" poster="assets/ossuary-demo-poster.jpg" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
-          <source src="assets/ossuary-demo.mp4" type="video/mp4">
-          <track kind="captions" src="assets/ossuary-demo.vtt" srclang="en" label="English">
-          <p>Your browser cannot play this video. <a href="assets/ossuary-demo.mp4">Download the 69-second MP4</a>.</p>
-        </video>
+        <div class="player" data-demo-player>
+          <img class="poster" src="assets/ossuary-demo-poster.jpg" alt="The Docket: a SUPERSEDED claim, its replacement STALE at a61e5e9, and the anchors that moved">
+          <video controls preload="none" poster="assets/ossuary-demo-poster.jpg" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
+            <source src="assets/ossuary-demo.mp4" type="video/mp4">
+            <track kind="captions" src="assets/ossuary-demo.vtt" srclang="en" label="English">
+            <p>Your browser cannot play this video. <a href="assets/ossuary-demo.mp4">Download the 69-second MP4</a>.</p>
+          </video>
+          <button class="play" type="button" data-demo-play>Watch the demo · 1:09</button>
+        </div>
       </div>
       <p class="caption"><span>69 seconds · silent · captions in the picture</span><a href="assets/ossuary-demo.vtt">WebVTT</a></p>
     </div>
   </div>
 
-  <div class="proof-strip" aria-label="Product facts">
-    <div class="shell proof-grid">
-      <div class="proof"><strong>8</strong><span>states, each named in words</span></div>
-      <div class="proof"><strong>5</strong><span>MCP tools for the belief layer</span></div>
-      <div class="proof"><strong>2</strong><span>hooks: PreToolUse and Stop</span></div>
-      <div class="proof"><strong>1</strong><span>append-only SQLite ledger</span></div>
+  <div class="transit" aria-label="One claim changing state across two commits">
+    <div class="shell transit-grid">
+      <p class="transit-head"><span>One claim, two commits</span><span>the same sentence, a different state</span></p>
+      <div class="transit-card"><span class="chip valid">VALID</span><strong>a43104e</strong><span class="at">at 31794ca</span></div>
+      <div class="transit-band"><span>THE SPAN MOVED</span></div>
+      <div class="transit-card"><span class="chip stale">STALE</span><strong>51d2669</strong><span class="at">at 8b54c29</span></div>
+      <p class="transit-claim"><code>PaymentService.pay</code> calls <code>provider.charge</code> with the amount. The words never changed. The span did.</p>
     </div>
   </div>
 
@@ -256,7 +283,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
         <article class="step">
           <span class="number">01 / ENABLE</span>
           <h3>The Docket fills itself</h3>
-          <p>The indexer reads Python, JavaScript/TypeScript and Go, skips <code>dist/</code>, and writes one claim per definition. When the ledger holds more than one repository, the panel's <code>Repository</code> picker shows one at a time.</p>
+          <p>The indexer reads Python, JavaScript/TypeScript and Go, skips <code>dist/</code>, and writes one claim per definition.</p>
         </article>
         <article class="step">
           <span class="number">02 / WORK</span>
@@ -272,6 +299,30 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
     </div>
   </section>
 
+  <section class="section" id="compare">
+    <div class="shell">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">The difference</p>
+          <h2>The same sentence. One returns stale.</h2>
+        </div>
+        <p>Both answers carry the same words. Only one carries the commit it stopped being true at.</p>
+      </div>
+      <div class="compare">
+        <article class="compare-card">
+          <p class="label">Ordinary memory</p>
+          <p class="compare-claim">PaymentService.pay calls provider.charge with the amount</p>
+          <p class="compare-meta">No commit, no state. The next edit trusts it.</p>
+        </article>
+        <article class="compare-card">
+          <p class="label">Ossuary</p>
+          <p class="compare-claim">PaymentService.pay calls provider.charge with the amount</p>
+          <p class="compare-meta"><span class="chip stale">STALE</span> payments/service.py changed after 31794ca. The gate asks for a recall before the next edit.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="states">
     <div class="shell">
       <div class="section-head">
@@ -281,15 +332,35 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
         </div>
         <p>Recall returns the state with the claim. Colour is a second channel; the word is always present.</p>
       </div>
-      <div class="states">
-        <article class="state"><span class="chip valid">VALID</span><p>Every recorded anchor resolves and matches at HEAD.</p></article>
-        <article class="state"><span class="chip stale">STALE</span><p>A deciding path or symbol changed after the claim was recorded.</p></article>
-        <article class="state"><span class="chip refuted">REFUTED</span><p>The cited test was re-run at this commit and failed.</p></article>
-        <article class="state"><span class="chip gone">GONE</span><p>The recorded path no longer exists at HEAD.</p></article>
-        <article class="state"><span class="chip unverifiable">UNVERIFIABLE</span><p>One or more anchors could not be resolved, so the check cannot decide.</p></article>
-        <article class="state"><span class="chip contradicted">CONTRADICTED</span><p>A live claim has the same subject and predicate with a different object.</p></article>
-        <article class="state"><span class="chip superseded">SUPERSEDED</span><p>A newer claim replaced this one. The successor and its commit are recorded.</p></article>
-        <article class="state"><span class="chip quarantined">QUARANTINED</span><p>Recorded with no anchor that can be resolved, and held out of retrieval.</p></article>
+      <div class="state-groups">
+        <article class="state-group">
+          <p class="group-label"><span>Still true</span><span>1 state</span></p>
+          <h3>Usable now</h3>
+          <p class="group-note">The claim resolves and matches at HEAD.</p>
+          <p class="state-line"><span class="chip valid">VALID</span>Every recorded anchor resolves and matches at HEAD.</p>
+        </article>
+        <article class="state-group">
+          <p class="group-label"><span>Wrong now</span><span>4 states</span></p>
+          <h3>Evidence died</h3>
+          <p class="group-note">The words still read the same. The tree stopped agreeing with them.</p>
+          <p class="state-line"><span class="chip stale">STALE</span>A deciding path or symbol changed after the claim was recorded.</p>
+          <p class="state-line"><span class="chip refuted">REFUTED</span>The cited test was re-run at this commit and failed.</p>
+          <p class="state-line"><span class="chip gone">GONE</span>The recorded path no longer exists at HEAD.</p>
+          <p class="state-line"><span class="chip superseded">SUPERSEDED</span>A newer claim replaced this one. The successor and its commit are recorded.</p>
+        </article>
+        <article class="state-group">
+          <p class="group-label"><span>Cannot tell</span><span>2 states</span></p>
+          <h3>The check cannot decide</h3>
+          <p class="group-note">An anchor will not resolve, so the state stays honest instead of guessing.</p>
+          <p class="state-line"><span class="chip unverifiable">UNVERIFIABLE</span>One or more anchors could not be resolved, so the check cannot decide.</p>
+          <p class="state-line"><span class="chip quarantined">QUARANTINED</span>Recorded with no anchor that can be resolved, and held out of retrieval.</p>
+        </article>
+        <article class="state-group">
+          <p class="group-label"><span>Disagreement</span><span>1 state</span></p>
+          <h3>Two live claims</h3>
+          <p class="group-note">Nothing moved. Another live claim simply disagrees.</p>
+          <p class="state-line"><span class="chip contradicted">CONTRADICTED</span>A live claim has the same subject and predicate with a different object.</p>
+        </article>
       </div>
     </div>
   </section>
@@ -312,6 +383,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <div class="hash-card"><span>CURRENT</span><strong>51d2669</strong><code>at 8b54c29</code></div>
         </div>
         <p class="drift-meta">first change efa2b90 · 2023-11-14 · service: move PaymentService to PaymentProviderV2</p>
+        <p class="drift-note">The words never changed. The file moved between 31794ca and 8b54c29, so the claim lost its evidence.</p>
       </div>
       <div class="table-wrap">
         <table>
@@ -333,7 +405,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
       <div class="install">
         <p class="eyebrow">Install</p>
         <h2>Give your agent a memory that checks itself.</h2>
-        <p>Kiro Crew 0.14.0 or newer. The app runs on the gateway interpreter, creates no venv, and installs no pip package at enable.</p>
+        <p>Kiro Crew 0.14.0 or newer. The app runs on the gateway interpreter, creates no venv, and installs no pip package when you enable it.</p>
         <div class="command">
           <code id="install-command">kirocrew app install https://github.com/pchaganti/ossuary.git</code>
           <button type="button" data-copy-target="install-command" aria-label="Copy install command" aria-live="polite">Copy</button>
@@ -357,6 +429,23 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   </div>
 </footer>
 <script>
+document.documentElement.classList.add("js");
+(function () {
+  var player = document.querySelector("[data-demo-player]");
+  if (!player) return;
+  var video = player.querySelector("video");
+  var start = function () {
+    player.classList.add("playing");
+    var played = video.play();
+    if (played && played.catch) played.catch(function () {});
+  };
+  player.querySelector("[data-demo-play]").addEventListener("click", start);
+  player.querySelector(".poster").addEventListener("click", start);
+  video.addEventListener("ended", function () {
+    player.classList.remove("playing");
+    video.currentTime = 0;
+  });
+})();
 document.querySelectorAll("[data-copy-target]").forEach(function (button) {
   var source = document.getElementById(button.getAttribute("data-copy-target"));
   button.addEventListener("click", async function () {
