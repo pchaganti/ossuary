@@ -85,6 +85,15 @@
   line-height: 16px;
   color: var(--oss-muted);
 }
+
+/* The one line of product copy in the panel, under the header and above the filter bar. Dim on purpose: it names
+   the product, it does not compete with the claim list. */
+.oss-tagline {
+  margin: 2px 0 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--oss-dim);
+}
 .oss-sr {
   position: absolute;
   width: 1px;

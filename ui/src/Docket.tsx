@@ -154,6 +154,7 @@ export default function Docket() {
       ) : (
         <>
           <PageHeader title="Ossuary" actions={claims.length ? <span className="oss-meta">{review ?? 0} need review</span> : undefined} />
+          <p className="oss-tagline">Memory that knows when the code moved.</p>
           <div className="oss-bar">
             <SegmentedControl segments={SEGMENTS} value={filter} onChange={(k) => setFilter(k as Filter)} ariaLabel="Filter claims" />
             <span className="oss-grow" />
