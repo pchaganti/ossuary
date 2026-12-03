@@ -26,6 +26,7 @@
   --surface:#14161A;
   --raised:#1B1E24;
   --line:#626D7D;
+  --line-soft:#3A414D;
   --text:#E6E8EB;
   --muted:#9AA1AC;
   --dim:#7D8590;
@@ -149,6 +150,7 @@ html.js .player .play{display:inline-flex}
 table{width:100%;border-collapse:collapse;background:var(--surface);font-size:13px}
 caption{padding:14px 16px;text-align:left;color:var(--muted);border-bottom:1px solid var(--line);font:11px/1.5 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 th,td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tbody td{border-bottom-color:var(--line-soft)}
 th{color:var(--dim);font:11px/1.45 var(--mono);letter-spacing:.08em;text-transform:uppercase}
 td:nth-child(2){color:var(--muted)}
 th:nth-child(2),td:nth-child(2){width:34%}
@@ -215,6 +217,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   .nav{border-bottom-width:2px}
   .section{border-bottom-width:2px}
   .transit{border-top-width:2px;border-bottom-width:2px}
+  tbody td{border-bottom-color:var(--line)}
   .video-frame,.layer,.state-group,.compare-card,.table-wrap,.install,.command,.button,.chip,.nav-links .source,.command button{border-width:2px}
 }
 @media (prefers-reduced-motion:reduce){
