@@ -82,7 +82,7 @@ Header carries the count of claims needing review, three filters and one refresh
 
 | State | What it shows |
 | --- | --- |
-| Empty | "No claims yet. Ossuary reads this repository and writes down every definition it finds." Beside it, one button: `Index repository`, which shows `Indexing…` while the run is in flight. A first open on an empty ledger runs the same index once by itself; the button is the retry, and its outcome line reads `Indexed N definitions in M files.`, `Nothing to index here. Every definition already has a claim, or none is in a language Ossuary reads.`, or `Could not read the repository. Set repoPath in data/config.json, then try again.` |
+| Empty | "No claims yet. Ossuary reads this repository and writes down every definition it finds." Beside it, one button: `Index repository`, which shows `Indexing…` while the run is in flight. A first open on an empty ledger runs the same index once by itself; the button is the retry, and its outcome line reads `Indexed N definitions in M files.`, `Nothing to index here. Every definition already has a claim, or none is in a language Ossuary reads.`, or `Could not read the repository. Set repoPath in data/config.json, then try again.` Under the row, one dim line: "Just enabled? Restart the gateway so the two hooks load. Until they do, writes are not gated." |
 | Loading | Three skeleton rows at 44px, no spinner, because a spinner on a local store reads as a network fault |
 | Error | Inline banner above the list: "Cannot reach the Ossuary routes. Last known states are shown with their timestamps." Retry button. The panel still opens, because an app that hides its failure is worse than one that shows it |
 | Long list | Virtualised at 25 rows, newest check first, no pagination control |

@@ -5,6 +5,7 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 // src/copy.ts
 var BANNER = "Cannot reach the Ossuary routes. Last known states are shown with their timestamps.";
 var EMPTY_DOCKET = "No claims yet. Ossuary reads this repository and writes down every definition it finds.";
+var EMPTY_DOCKET_HINT = "Just enabled? Restart the gateway so the two hooks load. Until they do, writes are not gated.";
 var INDEX_REPO = "Index repository";
 var INDEXING = "Indexing…";
 var INDEX_DONE = (files, recorded) => `Indexed ${recorded} ${recorded === 1 ? "definition" : "definitions"} in ${files} ${files === 1 ? "file" : "files"}.`;
@@ -887,7 +888,7 @@ function Docket() {
 						/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" }),
 						/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" })
 					]
-				}) : loaded && !failed && !claims.length ? /* @__PURE__ */ jsxs("div", {
+				}) : loaded && !failed && !claims.length ? /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsxs("div", {
 					className: "oss-bar",
 					children: [/* @__PURE__ */ jsx("span", {
 						className: "oss-grow oss-meta",
@@ -897,7 +898,13 @@ function Docket() {
 						disabled: indexing,
 						children: indexing ? INDEXING : INDEX_REPO
 					})]
-				}) : /* @__PURE__ */ jsx(ClaimList, {
+				}), /* @__PURE__ */ jsx("div", {
+					className: "oss-filterline",
+					children: /* @__PURE__ */ jsx("span", {
+						className: "oss-meta",
+						children: EMPTY_DOCKET_HINT
+					})
+				})] }) : /* @__PURE__ */ jsx(ClaimList, {
 					rows,
 					selectedId: selected,
 					onSelect: setSelected,

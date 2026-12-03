@@ -2,6 +2,7 @@
 // state; nothing here is placeholder text.
 export const BANNER = 'Cannot reach the Ossuary routes. Last known states are shown with their timestamps.'
 export const EMPTY_DOCKET = 'No claims yet. Ossuary reads this repository and writes down every definition it finds.'
+export const EMPTY_DOCKET_HINT = 'Just enabled? Restart the gateway so the two hooks load. Until they do, writes are not gated.'
 export const INDEX_REPO = 'Index repository'
 export const INDEXING = 'Indexing…'
 export const INDEX_DONE = (files: number, recorded: number) =>

@@ -9,6 +9,7 @@ import { Banner, Styles, useRootClass } from './Surface'
 import {
   BANNER,
   EMPTY_DOCKET,
+  EMPTY_DOCKET_HINT,
   FILTERS,
   INDEX_DONE,
   INDEX_EMPTY,
@@ -185,10 +186,15 @@ export default function Docket() {
               <Skeleton className="oss-skel" />
             </div>
           ) : loaded && !failed && !claims.length ? (
-            <div className="oss-bar">
-              <span className="oss-grow oss-meta">{EMPTY_DOCKET}</span>
-              <Btn onClick={() => void index()} disabled={indexing}>{indexing ? INDEXING : INDEX_REPO}</Btn>
-            </div>
+            <>
+              <div className="oss-bar">
+                <span className="oss-grow oss-meta">{EMPTY_DOCKET}</span>
+                <Btn onClick={() => void index()} disabled={indexing}>{indexing ? INDEXING : INDEX_REPO}</Btn>
+              </div>
+              <div className="oss-filterline">
+                <span className="oss-meta">{EMPTY_DOCKET_HINT}</span>
+              </div>
+            </>
           ) : (
             <ClaimList rows={rows} selectedId={selected} onSelect={setSelected} onOpen={setOpen} />
           )}
