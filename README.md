@@ -9,7 +9,7 @@
 An append-only claim ledger, installed as a Kiro Crew app.<br>
 Each claim is anchored to the commit it was true at, and retired when the tree stops agreeing.
 
-[Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [Quick start](#quick-start) · [What it does](#what-it-does) · [Limits](#limits)
+[Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Limits](#limits)
 
 <a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-960.jpg" alt="The Docket after one commit: each retired claim reads SUPERSEDED beside the VALID claim that replaced it" width="860"></a>
 
@@ -42,6 +42,26 @@ Recall returns every claim with its state. Colour is a second channel; the word 
 | | `QUARANTINED` | Recorded with no anchor that can be resolved, and held out of retrieval. |
 | Between claims | `SUPERSEDED` | A newer claim replaced this one. The successor and its commit are recorded. |
 | | `CONTRADICTED` | A live claim has the same subject and predicate with a different object. |
+
+## What it does
+
+- **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips duplicate names, represents a class by its methods, and cites a definition to a test when exactly one test calls it.
+- **A Stop hook that keeps the index current.** It rechecks the claims anchored in files the new commit changed, and supersedes each `STALE` index claim with what the file says now. A definition it cannot locate stays `UNVERIFIABLE`.
+- **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path that an agent-recorded claim anchors, when the host supplies the path and no fresh recall covers it. A path with no belief passes, and an index claim never gates one.
+- **A nightly sweep.** A script with no model revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
+- **Five tools over MCP:** `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`. Each takes an optional `repo` path.
+
+## What you see
+
+The ledger, `data/ledger/ossuary.db`, is the record. Each screen is computed from it when it opens.
+
+| Screen | Where | Shows |
+| --- | --- | --- |
+| Docket | a panel beside the chat | claims about this repository, each with its state |
+| Evidence Inspector | opened from a Docket row | the drift band, recorded and current hashes, check history, and anchors |
+| Graveyard | `/apps/ossuary` | dead beliefs grouped by month, with what replaced them |
+
+The [static replay](https://pchaganti.github.io/ossuary/replay/) renders a recorded session as a page: six claims, their states, and the commit that moved each one. It runs no app code, so it opens with nothing installed.
 
 ## The demo, in three steps
 
@@ -94,25 +114,12 @@ python3 scripts/verify_mcp_registration.py
 
 `doctor.py` reads the installed app, reports its hooks, MCP server, cron and ledger, and compares the installed files with the source they were installed from. `verify_mcp_registration.py` proves the registration points at the installed copy. The recorded installs, and the run sheet for a clean account, are in [`docs/install-proof.md`](docs/install-proof.md). [`docs/claims-checklist.md`](docs/claims-checklist.md) maps every claim on the landing page to the file that proves it.
 
-## What it does
+## Limits
 
-- **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips duplicate names, represents a class by its methods, and cites a definition to a test when exactly one test calls it.
-- **A Stop hook that keeps the index current.** It rechecks the claims anchored in files the new commit changed, and supersedes each `STALE` index claim with what the file says now. A definition it cannot locate stays `UNVERIFIABLE`.
-- **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path that an agent-recorded claim anchors, when the host supplies the path and no fresh recall covers it. A path with no belief passes, and an index claim never gates one.
-- **A nightly sweep.** A script with no model revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
-- **Five tools over MCP:** `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`. Each takes an optional `repo` path.
-
-## What you see
-
-The ledger, `data/ledger/ossuary.db`, is the record. Each screen is computed from it when it opens.
-
-| Screen | Where | Shows |
-| --- | --- | --- |
-| Docket | a panel beside the chat | claims about this repository, each with its state |
-| Evidence Inspector | opened from a Docket row | the drift band, recorded and current hashes, check history, and anchors |
-| Graveyard | `/apps/ossuary` | dead beliefs grouped by month, with what replaced them |
-
-The [static replay](https://pchaganti.github.io/ossuary/replay/) renders a recorded session as a page: six claims, their states, and the commit that moved each one. It runs no app code, so it opens with nothing installed.
+- **Ossuary checks commits, not the working tree.** An uncommitted edit moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
+- **A cited test is evidence at the recorded commit.** A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
+- **The index is capped at 1000 files and 4000 definitions per run** and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` resumes where the last run stopped.
+- **A screen shows one repository at a time.** Several repositories share one store. The nightly sweep checks each claim against its own repository's HEAD, and the obituary follows the repository the screen has selected.
 
 ## How Kiro was used
 
@@ -130,13 +137,6 @@ The [static replay](https://pchaganti.github.io/ossuary/replay/) renders a recor
 | Power | `power/plugin.json` |
 
 Run the properties with `.venv/bin/python -m pytest tests/properties -q`. Each negative control must make one property fail: `--negative-control validate-valid` fails property 7, and `--negative-control recall-flat` fails property 6.
-
-## Limits
-
-- **Ossuary checks commits, not the working tree.** An uncommitted edit moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
-- **A cited test is evidence at the recorded commit.** A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
-- **The index is capped at 1000 files and 4000 definitions per run** and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` resumes where the last run stopped.
-- **A screen shows one repository at a time.** Several repositories share one store. The nightly sweep checks each claim against its own repository's HEAD, and the obituary follows the repository the screen has selected.
 
 ## License
 
