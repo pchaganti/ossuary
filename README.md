@@ -41,18 +41,20 @@ Check the gateway's version in the dashboard, not only `kirocrew --version`: the
    kirocrew app update ossuary                                     # rebuild in place; a second install is refused
    ```
 
-   An update replaces the code and bundles and keeps `data/`. Back up `data/ledger/` first if the ledger matters: the store is append-only, so a copy is the only way back from a bad write. Use the URL form for a clean install; the path form copies the directory as it is on disk.
+   An update replaces the code and bundles, and keeps `data/`. Back up `data/ledger/` first if the ledger matters: the store is append-only, so a copy is the only way back from a bad write. Use the URL form for a clean install; the path form copies the directory as it is on disk.
 
 2. **Enable** it while the gateway is running, from the dashboard or with `kirocrew app enable`, then open a new chat. A chat that is already open is not given the new MCP server (#38582).
 
-   Three things this path can trip over:
+   Two things this path can trip over:
 
    - **The trust dialog.** A CLI enable cannot open it. On a clean install it exits 1 with `blocked by execution policy` and leaves the app disabled until you trust it from the dashboard, or until `agent.apps_trusted` names it (`apps_trusted_local` for a path install).
    - **No gateway.** A CLI enable with no gateway records the app but skips `setup.onEnable`, and boot does not replay it. `setup.onEnable` registers the hooks and indexes the repository when `repoPath` is already set.
 
 3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; until it is, the tools report that no repository is configured. The Docket indexes on its first empty open once it is set, or on `Index repository`; the Graveyard never indexes on its own, so an install opened only there reads zero.
 
-   One install can serve every repository a chat works in: the hooks resolve the work tree from the write path or the turn's `cwd`, the tools take an optional `repo`, and the Docket and the Graveyard draw a `Repository` picker once the ledger holds two. `repoPath` remains the default for anything that names none.
+   One install can serve every repository a chat works in: the hooks resolve the work tree from the write path or the turn's `cwd`, and the tools take an optional `repo`.
+
+   The Docket and the Graveyard draw a `Repository` picker once the ledger holds two. `repoPath` remains the default for anything that names none.
 
 4. **See the gate.** Record a claim about a file, then edit that file without recalling it. The write is blocked before it lands, or Stop refuses the turn when the host supplies no path.
 

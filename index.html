@@ -101,6 +101,7 @@ html.js .transit-band span{opacity:0;transition:opacity .4s ease .5s}
 html.js .transit-band.in span{opacity:1}
 .section{padding:88px 0;border-bottom:1px solid var(--line)}
 .section-head{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:56px;margin-bottom:44px}
+.section-head.solo{grid-template-columns:1fr}
 h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04em;font-weight:650}
 .section-head p{margin:0;max-width:60ch;color:var(--muted);font-size:17px}
 .video-frame{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;box-shadow:0 28px 90px rgba(0,0,0,.42)}
@@ -127,10 +128,10 @@ html.js .player .play{display:inline-flex}
 .step p{margin:0;color:var(--muted);font-size:15px}
 .state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 .state-group{padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-.group-label{display:flex;justify-content:space-between;gap:12px;margin:0;color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.group-label{display:flex;justify-content:space-between;gap:12px;margin:0;color:var(--dim);font:11px/1.45 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .state-group h3{margin:12px 0 6px;font-size:19px;letter-spacing:-.02em}
-.group-note{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.55}
-.state-line{margin:9px 0 0;color:var(--muted);font-size:13px;line-height:1.55}
+.group-note{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.6}
+.state-line{margin:9px 0 0;color:var(--muted);font-size:14px;line-height:1.6}
 .state-line .chip{margin-right:8px}
 .states-disclosure{margin-top:12px;border-top:1px solid var(--line);padding-top:20px}
 .states-disclosure summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;color:var(--text);font-weight:600;font-size:16px}
@@ -142,13 +143,13 @@ html.js .player .play{display:inline-flex}
 .compare-card{padding:28px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .compare-card .label{margin:0;color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .compare-claim{margin:18px 0 0;font-size:18px;letter-spacing:-.015em}
-.compare-meta{margin:16px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
+.compare-meta{margin:16px 0 0;color:var(--muted);font-size:14px;line-height:1.65}
 .text-link{color:var(--text);font-weight:600}
 .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
 table{width:100%;border-collapse:collapse;background:var(--surface);font-size:13px}
 caption{padding:14px 16px;text-align:left;color:var(--muted);border-bottom:1px solid var(--line);font:11px/1.5 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 th,td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
-th{color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+th{color:var(--dim);font:11px/1.45 var(--mono);letter-spacing:.08em;text-transform:uppercase}
 td:nth-child(2){color:var(--muted)}
 th:nth-child(2),td:nth-child(2){width:34%}
 th:last-child,td:last-child{width:40%}
@@ -180,7 +181,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 @media (max-width:680px){
   .shell{width:min(100% - 32px,1180px)}
   .nav-links{gap:14px}
-  .nav-links a[href="#how"],.nav-links a[href="#receipts"],.nav-links a[href="#states"]{display:none}
+  .nav-links a[href="#compare"],.nav-links a[href="#receipts"]{display:none}
   .hero{padding:48px 0}
   .section{padding:64px 0}
   .layers,.steps{grid-template-columns:1fr}
@@ -219,10 +220,9 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   <div class="shell nav-inner">
     <a class="brand" href="./"><img src="assets/icon.png" alt="" width="26" height="26">Ossuary</a>
     <div class="nav-links">
-      <a href="#demo">Video</a>
       <a href="#how">How it works</a>
+      <a href="#compare">The difference</a>
       <a href="#receipts">Receipts</a>
-      <a href="#states">States</a>
       <a class="source" href="https://github.com/pchaganti/ossuary">Source</a>
     </div>
   </div>
@@ -241,7 +241,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
       <div class="video-frame">
         <div class="player" data-demo-player>
           <img class="poster" src="assets/ossuary-demo-poster.jpg" alt="The Docket: a SUPERSEDED claim, its replacement STALE at a61e5e9, and the anchors that moved">
-          <video controls preload="none" poster="assets/ossuary-demo-poster.jpg" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
+          <video controls playsinline preload="none" poster="assets/ossuary-demo-poster.jpg" aria-label="Ossuary demo: the Docket fills itself, the agent commits a change, and the old claim retires">
             <source src="assets/ossuary-demo.mp4" type="video/mp4">
             <track kind="captions" src="assets/ossuary-demo.vtt" srclang="en" label="English">
             <p>Your browser cannot play this video. <a href="assets/ossuary-demo.mp4">Download the 69-second MP4</a>.</p>
@@ -374,7 +374,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 
   <section class="section" id="receipts">
     <div class="shell">
-      <div class="section-head">
+      <div class="section-head solo">
         <div>
           <p class="eyebrow">The receipts</p>
           <h2>Read the run, not a summary of it.</h2>
@@ -443,7 +443,8 @@ document.documentElement.classList.add("js");
 })();
 (function () {
   var band = document.querySelector(".transit-band");
-  if (!band || !("IntersectionObserver" in window)) return;
+  if (!band) return;
+  if (!("IntersectionObserver" in window)) { band.classList.add("in"); return; }
   var once = new IntersectionObserver(function (entries) {
     entries.forEach(function (entry) {
       if (entry.isIntersecting) {
