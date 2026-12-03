@@ -9,7 +9,7 @@ The mark has to survive 32 px in a sidebar row, so every concept is a silhouette
 accent: the app's own orange for the retired thing, a neutral for the live one. Drawn at 4x and
 downsampled, because Pillow has no antialiasing of its own.
 
-Needs Pillow, which the app venv does not have: run it with ~/Dev/global-env/bin/python3. A palette is judged
+Needs Pillow, which the app venv does not have: run it with any Python that has Pillow installed. A palette is judged
 at 32 px over both a light and a dark background, because the icon is shown on GitHub, in the light dashboard
 and in the dark one, and an ivory mark disappears entirely on white.
 """

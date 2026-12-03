@@ -112,6 +112,8 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 | Evidence Inspector | opened from a Docket row | the drift band, recorded and current hashes, check history, and anchors |
 | Graveyard | `/apps/ossuary` | dead beliefs grouped by month, with what replaced them |
 
+The [static replay](https://pchaganti.github.io/ossuary/replay/) renders a recorded session as a page: six claims, their states, and the commit that moved each one. It runs no app code, so it opens with nothing installed.
+
 ## How Kiro was used
 
 | Surface | Artifact |
