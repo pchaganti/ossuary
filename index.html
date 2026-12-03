@@ -145,7 +145,15 @@ table{width:100%;border-collapse:collapse;background:var(--surface);font-size:13
 caption{padding:14px 16px;text-align:left;color:var(--muted);border-bottom:1px solid var(--line);font:11px/1.5 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 th,td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
 th{color:var(--dim);font:10px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
-td:last-child{color:var(--muted)}
+td:nth-child(2){color:var(--muted)}
+th:nth-child(2),td:nth-child(2){width:34%}
+th:last-child,td:last-child{width:40%}
+td:last-child{color:var(--text);font-family:var(--mono);font-size:12px;line-height:1.55}
+tbody tr.row-stale{background:rgba(219,109,40,.05)}
+tbody tr td:first-child{box-shadow:inset 3px 0 0 var(--line)}
+tbody tr.row-stale td:first-child{box-shadow:inset 3px 0 0 var(--stale)}
+tbody tr.row-contradicted td:first-child{box-shadow:inset 3px 0 0 var(--contradicted)}
+tbody tr.row-valid td:first-child{box-shadow:inset 3px 0 0 var(--valid)}
 tr:last-child td{border-bottom:0}
 .install .eyebrow{justify-content:center}
 .install{padding:56px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center}
@@ -178,6 +186,22 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   .command{align-items:stretch;flex-direction:column;padding:12px}
   .command code{white-space:normal;overflow-wrap:anywhere;padding:6px}
   .foot{align-items:flex-start;flex-direction:column}
+  table{display:block}
+  caption{display:block}
+  thead{display:none}
+  tbody,tr,td{display:block}
+  tbody tr{padding:16px 18px;border-bottom:1px solid var(--line);border-left:3px solid var(--line)}
+  tbody tr:last-child{border-bottom:0}
+  tbody tr.row-stale{border-left-color:var(--stale)}
+  tbody tr.row-contradicted{border-left-color:var(--contradicted)}
+  tbody tr.row-valid{border-left-color:var(--valid)}
+  tbody tr td:first-child{box-shadow:none}
+  tbody td{padding:0;border:0}
+  tbody td+td{margin-top:8px}
+  td:nth-child(2),td:last-child{width:auto}
+}
+@media (max-height:800px) and (min-width:960px){
+  .hero{padding:48px 0 40px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -354,9 +378,9 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <caption>Fixture drift-lab · HEAD 8b54c29 · first change efa2b90</caption>
           <thead><tr><th scope="col">State</th><th scope="col">Claim</th><th scope="col">Evidence</th></tr></thead>
           <tbody>
-            <tr><td><span class="chip stale">STALE</span></td><td>PaymentService.pay calls provider.charge with the amount</td><td>payments/service.py changed after 31794ca</td></tr>
-            <tr><td><span class="chip contradicted">CONTRADICTED</span></td><td>PaymentProviderV2 takes a payment with a single charge call</td><td>same subject and predicate as 01HF7YCYBG1F591JXY0WZXJN7R</td></tr>
-            <tr><td><span class="chip valid">VALID</span></td><td>PaymentService uses PaymentProviderV2</td><td>2 anchors match at 8b54c29</td></tr>
+            <tr class="row-stale"><td><span class="chip stale">STALE</span></td><td>PaymentService.pay calls provider.charge with the amount</td><td>payments/service.py changed after 31794ca</td></tr>
+            <tr class="row-contradicted"><td><span class="chip contradicted">CONTRADICTED</span></td><td>PaymentProviderV2 takes a payment with a single charge call</td><td>same subject and predicate as 01HF7YCYBG1F591JXY0WZXJN7R</td></tr>
+            <tr class="row-valid"><td><span class="chip valid">VALID</span></td><td>PaymentService uses PaymentProviderV2</td><td>2 anchors match at 8b54c29</td></tr>
           </tbody>
         </table>
       </div>
