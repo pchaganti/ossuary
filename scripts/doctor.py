@@ -10,12 +10,15 @@ It prints one line per item and exits 1 when any item fails:
   the hook handler exits 2 on an empty PreToolUse event;
   the cron's script target exists and defines run(ctx), and the runtime config path it reads is named;
   no claim in the ledger anchors a file under a `dist/` directory, which the index skips as build output and the
-  append-only store cannot drop.
+  append-only store cannot drop;
+  the installed tree matches the source its install record names, file for file and byte for byte, so the private
+  material a path install copies in is a failure and not something an operator has to notice.
 KiroCrew 0.13.0's own doctor does not name a dropped MCP server (#38427); this one does.
 """
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import shlex
@@ -30,6 +33,8 @@ from _interpreter import gateway_python  # noqa: E402
 
 ROOT = rh.APP_ROOT
 FIVE = {"record_claim", "recall_claims", "validate_claim", "supersede_claim", "get_obligations"}
+SKIP_DIRS = {"data", "node_modules", "__pycache__", ".git", ".venv", ".pytest_cache"}
+SKIP_NAMES = {"installed.json", "app-crons.json"}
 problems: list = []
 
 
@@ -247,6 +252,90 @@ def bundles(m: dict | None) -> None:
         ok(f"no claim in {db} ({which}) anchors build output")
 
 
+def _tree_files(app: Path) -> set:
+    """Every file in an installed tree that is not app data or host metadata.
+
+    `data/` is the app's own state and survives updates; `installed.json`, `app-crons.json` and the dependency
+    markers are written by the host on install. Everything else has to come from the source."""
+    files = set()
+    for path in app.rglob("*"):
+        rel = path.relative_to(app)
+        if any(part in SKIP_DIRS or part.startswith(".kirocrew-deps") for part in rel.parts):
+            continue
+        if not path.is_file() or rel.name in SKIP_NAMES or rel.suffix == ".pyc":
+            continue
+        files.add(rel.as_posix())
+    return files
+
+
+def _digest(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def installed_tree(m: dict | None) -> None:
+    """The installed files against the source its install record names.
+
+    A path install copies the directory as it is, and the host's ignore list is only `node_modules`, `.git`,
+    `.venv`, `__pycache__` and its own metadata: ignored folders travel with it, so the install can hold notes,
+    caches and scripts that never shipped, and nothing above reports that. A URL install is a clone of a commit
+    and holds the tracked files alone. Comparing the two trees is the check, and it runs from either side.
+
+    Names first, because copied-in material is the failure this exists for; then bytes, because an install that
+    predates its source serves the old code while every path still resolves, which is the other silent state."""
+    name = (m or {}).get("name")
+    if not name:
+        return
+    app = rh.crew_home() / "apps" / name
+    record = app / "installed.json"
+    if not record.is_file():
+        print(f"note  {app} is not an installed app, so there is no recorded source to compare: expected in a checkout")
+        return
+    try:
+        raw = json.loads(record.read_text(encoding="utf-8")).get("source")
+    except (OSError, ValueError) as exc:
+        bad(f"{record} does not parse: {exc}")
+        return
+    if not isinstance(raw, str) or not raw:
+        bad(f"{record} records no source, so `kirocrew app update {name}` has nothing to rebuild from")
+        return
+    source = Path(raw)
+    if not source.is_dir():
+        bad(f"{record} names the source {source}, which is not a directory; repair: install from the git URL again")
+        return
+    try:
+        out = subprocess.run(["git", "-C", str(source), "ls-files"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        bad(f"git could not read the source {source}: {exc}")
+        return
+    if out.returncode != 0:
+        print(f"note  the source {source} is not a git checkout, so it has no file list to compare: "
+              f"an install copied from it is unchecked here")
+        return
+    tracked = {line for line in out.stdout.splitlines() if line}
+    files = _tree_files(app)
+    extra, missing = sorted(files - tracked), sorted(tracked - files)
+    if extra:
+        bad(f"{len(extra)} file(s) in {app} are not in its source {source}: {', '.join(extra[:5])}"
+            f"{', ...' if len(extra) > 5 else ''}; a path install copies ignored material, so install from the git URL")
+        return
+    if missing:
+        bad(f"{len(missing)} file(s) of {source} are not in {app}: {', '.join(missing[:5])}"
+            f"{', ...' if len(missing) > 5 else ''}; repair: `kirocrew app update {name}`")
+        return
+    changed = [rel for rel in sorted(files) if _digest(app / rel) != _digest(source / rel)]
+    if changed:
+        bad(f"{len(changed)} file(s) in {app} differ from {source}: {', '.join(changed[:5])}"
+            f"{', ...' if len(changed) > 5 else ''}; repair: `kirocrew app update {name}`")
+        return
+    head = subprocess.run(["git", "-C", str(source), "rev-parse", "--short", "HEAD"], capture_output=True,
+                          text=True, timeout=60).stdout.strip()
+    ok(f"installed tree {app} matches its source {source}{' at ' + head if head else ''}: {len(files)} files, same bytes")
+
+
 def main() -> int:
     print(f"ossuary doctor: app root {ROOT}, python {sys.version.split()[0]}")
     m = manifest()
@@ -256,6 +345,7 @@ def main() -> int:
     cron(m)
     claims(m)
     bundles(m)
+    installed_tree(m)
     pid = rh.gateway_pid()
     print(f"note  gateway {'running, pid ' + str(pid) if pid else 'not running'}")
     print(f"{'FAIL' if problems else 'ok'}    {len(problems)} problem(s)")

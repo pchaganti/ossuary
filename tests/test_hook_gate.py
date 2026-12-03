@@ -591,3 +591,50 @@ def test_doctor_notes_a_claim_anchored_in_build_output(tmp_path):
                        timeout=120, env=env)
     assert "anchor a file under dist/, which the index skips now" in p.stdout, p.stdout[-1500:]
     assert "1 claim(s)" in p.stdout
+
+
+def _tree_install(tmp_path, extra=(), replace=None):
+    """A source checkout with two tracked files and an install of them that records that source."""
+    src = tmp_path / "checkout"
+    src.mkdir()
+    (src / "app.json").write_text(json.dumps({"name": "ossuary"}))
+    (src / "a.py").write_text("x = 1\n")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "source"]):
+        subprocess.run(["git", "-C", str(src), *args], check=True, capture_output=True, timeout=60)
+    app = tmp_path / "crew" / "apps" / "ossuary"
+    (app / "data").mkdir(parents=True)
+    for name in ("app.json", "a.py"):
+        shutil.copy(src / name, app / name)
+    (app / "installed.json").write_text(json.dumps({"name": "ossuary", "source": str(src)}))
+    for rel in extra:
+        (app / rel).parent.mkdir(parents=True, exist_ok=True)
+        (app / rel).write_text("private\n")
+    if replace:
+        (app / replace[0]).write_text(replace[1])
+    return {**os.environ, "HOME": str(tmp_path), "KIROCREW_HOME": str(tmp_path / "crew")}
+
+
+def test_doctor_passes_the_tree_check_when_the_install_matches_its_source(tmp_path):
+    """The recorded source is the list of files the install should hold, and the bytes it should hold."""
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=_tree_install(tmp_path), timeout=120)
+    assert "matches its source" in p.stdout and "2 files, same bytes" in p.stdout, p.stdout[-1500:]
+
+
+def test_doctor_fails_when_the_install_carries_a_file_its_source_does_not(tmp_path):
+    """A path install copies ignored folders, and nothing above said so: the tree comparison is that report."""
+    env = _tree_install(tmp_path, extra=("AGENTS.md", "build-notes/notes.md"))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=env, timeout=120)
+    assert "are not in its source" in p.stdout, p.stdout[-1500:]
+    assert "AGENTS.md" in p.stdout and "build-notes/notes.md" in p.stdout
+    assert "install from the git URL" in p.stdout
+
+
+def test_doctor_fails_when_the_install_predates_its_source(tmp_path):
+    """Both trees have the same names there, so only the bytes say the install is serving the old code."""
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
+                       env=_tree_install(tmp_path, replace=("a.py", "x = 2\n")), timeout=120)
+    assert "differ from" in p.stdout and "a.py" in p.stdout, p.stdout[-1500:]
+    assert "kirocrew app update ossuary" in p.stdout

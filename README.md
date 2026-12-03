@@ -65,7 +65,7 @@ python3 scripts/doctor.py
 python3 scripts/verify_mcp_registration.py
 ```
 
-Run both from the checkout. `doctor.py` reads the installed app and reports its hooks, MCP server, cron and ledger; `verify_mcp_registration.py` proves the registration points at the installed copy. The clean-account install path is documented in [`docs/install-proof.md`](docs/install-proof.md), and every claim on the landing page is mapped to the file that proves it in [`docs/claims-checklist.md`](docs/claims-checklist.md).
+Run both from the checkout. `doctor.py` reads the installed app and reports its hooks, MCP server, cron and ledger, and compares the installed files with the source that install came from; `verify_mcp_registration.py` proves the registration points at the installed copy. The clean-account install path is documented in [`docs/install-proof.md`](docs/install-proof.md), and every claim on the landing page is mapped to the file that proves it in [`docs/claims-checklist.md`](docs/claims-checklist.md).
 
 ## What it does
 
