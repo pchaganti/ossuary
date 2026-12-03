@@ -20,6 +20,7 @@
 <meta property="og:video:height" content="1080">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon-128.png" type="image/png">
+<script>document.documentElement.classList.add("js");</script>
 <style>
 :root{
   --bg:#0B0D10;
@@ -59,7 +60,7 @@ code,pre{font-family:var(--mono)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em;text-decoration:none}
 .brand img{width:26px;height:26px;border-radius:6px}
 .nav-links{display:flex;align-items:center;gap:24px;font-size:14px}
-.nav-links a{color:var(--muted);text-decoration:none}
+.nav-links a{color:var(--muted);text-decoration:none;white-space:nowrap}
 .nav-links a:hover{color:var(--text)}
 .nav-links .source{padding:6px 12px;border:1px solid var(--line);border-radius:6px;color:var(--text)}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,.95fr);gap:48px;align-items:center;padding:80px 0 64px}
@@ -93,8 +94,8 @@ h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04e
 .player video{position:absolute;inset:0;width:100%;height:100%;background:#000}
 .player .play{position:absolute;right:18px;bottom:18px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.55);align-items:center;gap:10px;min-height:46px;padding:0 20px;border:1px solid rgba(230,232,235,.25);border-radius:999px;background:rgba(230,232,235,.94);color:#0B0D10;font-weight:650;font-size:14px;white-space:nowrap;cursor:pointer}
 .player .play:hover{background:var(--accent);border-color:var(--accent);color:#180B03}
-html.js .player video{opacity:0;pointer-events:none;transition:opacity .3s}
-html.js .player.playing video{opacity:1;pointer-events:auto}
+html.js .player video{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s,visibility 0s .3s}
+html.js .player.playing video{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .3s}
 html.js .player.playing .play{display:none}
 html.js .player .poster{cursor:pointer}
 html.js .player .play{display:inline-flex}
@@ -103,7 +104,7 @@ html.js .player .play{display:inline-flex}
 .step .number{color:var(--muted);font:12px/1 var(--mono)}
 .step h3{margin:16px 0 8px;font-size:20px;letter-spacing:-.02em}
 .step p{margin:0;color:var(--muted);font-size:15px}
-.state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.state-groups{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
 .state-group{padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .group-label{display:flex;justify-content:space-between;gap:12px;margin:0;color:var(--dim);font:11px/1.45 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .state-group h3{margin:12px 0 6px;font-size:19px;letter-spacing:-.02em}
@@ -121,6 +122,7 @@ html.js .player .play{display:inline-flex}
 .compare-verdict{display:flex;align-items:center;gap:12px;margin:22px 0 0;flex-wrap:wrap}
 .compare-verdict .chip{font-size:13px;line-height:20px;padding:3px 10px}
 .compare-verdict code{color:var(--text);font-size:13px}
+.compare-reason{display:flex;flex-direction:column;gap:2px;min-width:0}
 .text-link{color:var(--text);font-weight:600}
 .install .eyebrow{justify-content:center}
 .install{padding:56px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center}
@@ -150,11 +152,14 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   .player .play{right:10px;bottom:10px;min-height:38px;padding:0 14px;font-size:13px}
   .install{padding:32px 20px}
   .command{align-items:stretch;flex-direction:column;padding:12px}
-  .command code{white-space:normal;overflow-wrap:anywhere;padding:6px}
+  .command code{white-space:normal;overflow-wrap:break-word;padding:6px}
   .foot{align-items:flex-start;flex-direction:column}
 }
-@media (max-width:359px){
+@media (max-width:480px){
   .nav-links a[href="#how"]{display:none}
+}
+@media (max-width:359px){
+  .nav-links a[href="#compare"]{display:none}
 }
 @media (max-height:800px) and (min-width:960px){
   .hero{padding:48px 0 40px}
@@ -231,7 +236,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
         <article class="compare-card ossuary">
           <p class="label">Ossuary</p>
           <p class="compare-claim">PaymentService.pay calls provider.charge with the amount</p>
-          <p class="compare-verdict"><span class="chip stale">STALE</span><code>payments/service.py changed after 31794ca</code></p>
+          <p class="compare-verdict"><span class="chip stale">STALE</span><span class="compare-reason"><code>payments/service.py changed after 31794ca;</code><code>first change efa2b90 on 2023-11-14</code></span></p>
           <p class="compare-meta">The gate asks for a recall before the next edit.</p>
         </article>
       </div>
@@ -272,7 +277,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
       <div class="section-head">
         <div>
           <p class="eyebrow">The vocabulary</p>
-          <h2>Eight states. No silent failures.</h2>
+          <h2>Eight states, each named in words.</h2>
         </div>
         <p>Recall returns the state with the claim. Colour is a second channel; the word is always present.</p>
       </div>
@@ -284,13 +289,12 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <p class="state-line"><span class="chip valid">VALID</span>Every recorded anchor resolves and matches at HEAD.</p>
         </article>
         <article class="state-group">
-          <p class="group-label"><span>Wrong now</span><span>4 states</span></p>
+          <p class="group-label"><span>Wrong now</span><span>3 states</span></p>
           <h3>Evidence died</h3>
           <p class="group-note">The words still read the same. The tree stopped agreeing with them.</p>
           <p class="state-line"><span class="chip stale">STALE</span>A deciding path or symbol changed after the claim was recorded.</p>
           <p class="state-line"><span class="chip refuted">REFUTED</span>The cited test was re-run at this commit and failed.</p>
           <p class="state-line"><span class="chip gone">GONE</span>The recorded path no longer exists at HEAD.</p>
-          <p class="state-line"><span class="chip superseded">SUPERSEDED</span>A newer claim replaced this one. The successor and its commit are recorded.</p>
         </article>
         <article class="state-group">
           <p class="group-label"><span>Cannot tell</span><span>2 states</span></p>
@@ -300,9 +304,10 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <p class="state-line"><span class="chip quarantined">QUARANTINED</span>Recorded with no anchor that can be resolved, and held out of retrieval.</p>
         </article>
         <article class="state-group">
-          <p class="group-label"><span>Disagreement</span><span>1 state</span></p>
-          <h3>Two live claims</h3>
-          <p class="group-note">Nothing moved. Another live claim simply disagrees.</p>
+          <p class="group-label"><span>Between claims</span><span>2 states</span></p>
+          <h3>Another claim answers it</h3>
+          <p class="group-note">The state comes from a second claim: a successor that replaced it, or a live claim that disagrees.</p>
+          <p class="state-line"><span class="chip superseded">SUPERSEDED</span>A newer claim replaced this one. The successor and its commit are recorded.</p>
           <p class="state-line"><span class="chip contradicted">CONTRADICTED</span>A live claim has the same subject and predicate with a different object.</p>
         </article>
       </div>
@@ -318,7 +323,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
         <h2>Give your agent memory that knows when the code moved.</h2>
         <p>Kiro Crew 0.14.0 or newer. The app runs on the gateway interpreter, creates no venv, and installs no pip package when you enable it.</p>
         <div class="command">
-          <code id="install-command">kirocrew app install https://github.com/pchaganti/ossuary.git</code>
+          <code id="install-command">kirocrew app install https://github.com/<wbr>pchaganti/ossuary.git</code>
           <button type="button" data-copy-target="install-command" aria-label="Copy install command" aria-live="polite">Copy</button>
         </div>
         <div class="install-links">
@@ -339,21 +344,24 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   </div>
 </footer>
 <script>
-document.documentElement.classList.add("js");
 (function () {
   var player = document.querySelector("[data-demo-player]");
   if (!player) return;
   var video = player.querySelector("video");
   var start = function () {
     player.classList.add("playing");
+    video.focus();
     var played = video.play();
     if (played && played.catch) played.catch(function () {});
   };
-  player.querySelector("[data-demo-play]").addEventListener("click", start);
+  var play = player.querySelector("[data-demo-play]");
+  play.addEventListener("click", start);
   player.querySelector(".poster").addEventListener("click", start);
   video.addEventListener("ended", function () {
+    var hadFocus = player.contains(document.activeElement);
     player.classList.remove("playing");
     video.currentTime = 0;
+    if (hadFocus) play.focus();
   });
 })();
 document.querySelectorAll("[data-copy-target]").forEach(function (button) {

@@ -12,7 +12,7 @@ Every number and quote on the landing page, with the artifact in this repository
 | Observation and belief stay separate | the module docstring and `AUTHOR` in `backend/indexer.py`: index claims are written with `author_agent = "index"` and stay out of retrieval and out of the gate | record a belief, then index; the gate answers only for the belief |
 | One claim per definition | `backend/indexer.py` writes one claim per leaf definition and skips a name that appears twice | `POST /api/apps/ossuary/index` returns `files`, `recorded` and `existing`; a second run records nothing |
 | The Stop hook rechecks the files the commit changed | the stop branch of `.kiro/hooks/ossuary_hook.py` | after a commit, a moved definition reads `SUPERSEDED` and a definition that cannot be located reads `UNVERIFIABLE` |
-| `STALE`: `payments/service.py changed after 31794ca` | the `STALE` row of `replay/DOCKET.md`, built by `scripts/seed_replay.py` | `python3 scripts/make_fixture.py <dir> --check` reproduces the start sha in `fixtures/FIXTURE_SHA.txt` |
+| `STALE`: `payments/service.py changed after 31794ca; first change efa2b90 on 2023-11-14` | the `STALE` row of `replay/DOCKET.md`, built by `scripts/seed_replay.py` | `python3 scripts/make_fixture.py <dir> --check` reproduces the start sha in `fixtures/FIXTURE_SHA.txt` |
 | Six claims, four commits | `replay/DOCKET.md` lists six rows; `scripts/seed_replay.py` builds the start commit and applies three changes | re-run the seed and count the rows |
 | The demo runs 1:09 | the last cue of `assets/ossuary-demo.vtt` ends at `01:09.000` | open the VTT |
 | `kirocrew app install <url>` | `name` and `version` in `app.json` | install from the public repository URL on a machine with no credentials for it |
