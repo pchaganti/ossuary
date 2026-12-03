@@ -87,9 +87,11 @@
 }
 
 /* The one line of product copy in the panel, under the header and above the filter bar. Dim on purpose: it names
-   the product, it does not compete with the claim list. */
+   the product, it does not compete with the claim list. The 24px inset is the host SDK PageHeader's own horizontal
+   padding, measured in the dashboard at 1300px, so the line starts under the title and not on the panel's edge. */
 .oss-tagline {
   margin: 2px 0 12px;
+  padding: 0 24px;
   font-size: 12px;
   line-height: 16px;
   color: var(--oss-dim);

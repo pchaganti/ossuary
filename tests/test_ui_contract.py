@@ -44,7 +44,7 @@ def test_the_panel_bundle_carries_the_one_tagline_and_its_dim_rule():
     for name in ("index.mjs", "docket-panel.mjs"):
         assert "oss-tagline" in (DIST / name).read_text(encoding="utf-8"), name
     rule = (SRC / "ossuary.css").read_text(encoding="utf-8").split(".oss-tagline {", 1)[1].split("}", 1)[0]
-    for decl in ("font-size: 12px", "color: var(--oss-dim)", "margin: 2px 0 12px"):
+    for decl in ("font-size: 12px", "color: var(--oss-dim)", "margin: 2px 0 12px", "padding: 0 24px"):
         assert decl in rule, decl
 
 
