@@ -2,7 +2,7 @@
   "name": "ossuary",
   "version": "1.0.0",
   "displayName": "Ossuary",
-  "description": "Every agent belief anchored to a commit, a blob, and a test, and refused when the chain breaks.",
+  "description": "Memory that knows when the code moved. An append-only claim ledger, installed as a Kiro Crew app.",
   "license": "Apache-2.0",
   "iconPath": "assets/icon.png",
   "minKiroCrewVersion": "0.14.0",
