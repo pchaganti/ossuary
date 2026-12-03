@@ -124,7 +124,7 @@ html.js .player .play{display:inline-flex}
 .text-link{color:var(--text);font-weight:600}
 .install .eyebrow{justify-content:center}
 .install{padding:56px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:center}
-.install h2{max-width:18ch;margin:0 auto}
+.install h2{max-width:18ch;margin:0 auto;text-wrap:balance}
 .install p{max-width:58ch;margin:20px auto 0;color:var(--muted)}
 .command{display:flex;align-items:center;gap:12px;max-width:760px;margin:30px auto 0;padding:8px 8px 8px 18px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:left}
 .command code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;color:var(--text);font-size:13px}
@@ -315,7 +315,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
     <div class="shell">
       <div class="install">
         <p class="eyebrow">Install</p>
-        <h2>Give your agent a memory that checks itself.</h2>
+        <h2>Give your agent memory that knows when the code moved.</h2>
         <p>Kiro Crew 0.14.0 or newer. The app runs on the gateway interpreter, creates no venv, and installs no pip package when you enable it.</p>
         <div class="command">
           <code id="install-command">kirocrew app install https://github.com/pchaganti/ossuary.git</code>
