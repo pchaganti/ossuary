@@ -32,6 +32,22 @@ def test_both_bundles_exist_at_the_manifest_paths():
         assert (DIST / name).is_file() and (DIST / name).stat().st_size > 0, f"ui/dist/{name}"
 
 
+def test_the_panel_bundle_carries_the_one_tagline_and_its_dim_rule():
+    """The panel is where the tagline is read, and it has no subtitle prop to pass it through.
+
+    The string is the same one `index.html`, the README and `app.json` use, so a change to it has to show up in all
+    of them; the panel would otherwise keep the old sentence with nothing failing."""
+    tagline = "Memory that knows when the code moved."
+    panel = (DIST / "docket-panel.mjs").read_text(encoding="utf-8")
+    assert panel.count(tagline) == 1
+    assert f'className: "oss-tagline",\n\t\t\t\t\tchildren: "{tagline}"' in panel
+    for name in ("index.mjs", "docket-panel.mjs"):
+        assert "oss-tagline" in (DIST / name).read_text(encoding="utf-8"), name
+    rule = (SRC / "ossuary.css").read_text(encoding="utf-8").split(".oss-tagline {", 1)[1].split("}", 1)[0]
+    for decl in ("font-size: 12px", "color: var(--oss-dim)", "margin: 2px 0 12px"):
+        assert decl in rule, decl
+
+
 def test_bundles_import_only_host_modules():
     for name in ("index.mjs", "docket-panel.mjs"):
         specs = set(re.findall(r'from\s+"([^"]+)"', (DIST / name).read_text(encoding="utf-8")))
