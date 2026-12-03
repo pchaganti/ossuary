@@ -98,7 +98,6 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 
 ## Limits
 
-- **The gate runs on the gateway's permission path.** On 0.13.0 the Hooks-page hook still blocked under YOLO and on a slot that read `trust: true`; 0.14.0 shipped on November 30, 2026 and has no recorded re-probe. A call run by another harness is outside the gate, and when the host omits `tool_input.path`, Stop catches the write at the end of the turn instead of PreToolUse blocking it first.
 - **Ossuary checks commits, not the working tree.** An edit nobody committed moves no HEAD. A shallow clone reads `UNVERIFIABLE` for every claim; a full clone or `git fetch --unshallow` clears it.
 - **A cited test is evidence at the recorded commit.** A later failure in code the claim never anchored is not detected until a deep re-check. A citation proves that a test selector resolves, not that the test covers the behaviour.
 - **The index is capped at 1000 files and 4000 definitions per run** and stops at a wall-clock deadline. A large repository is indexed over several runs; `Index repository` continues where the last one stopped.
@@ -107,5 +106,3 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 ## License and disclosure
 
 Apache-2.0, see `LICENSE`.
-
-The fixture under `fixtures/drift-lab` is purpose-built, materialised from committed source by `scripts/make_fixture.py`. The landing page's `STALE` example comes from it; the demo video runs on a clone of `pallets/click`.
