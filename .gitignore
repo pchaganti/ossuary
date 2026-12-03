@@ -19,7 +19,6 @@ judging/
 
 # Video production, local only.
 docs/video-script.md
-RECORDING-RUNBOOK.md
 scripts/assemble_video.py
 scripts/make_captions.py
 scripts/record_beat.py
@@ -35,7 +34,6 @@ tests/test_record_beat.py
 
 # Local working files, kept on this machine.
 OWNER-NEXT.md
-Ossuary - Registration Dossier.md
 build-notes/
 prompts/
 

@@ -257,9 +257,9 @@ EDITED = "def cited():\n    x = {n}\n    return x\n\n\ndef neighbour():\n    ret
 
 
 def test_a_reset_and_one_stop_bring_the_docket_back_to_the_restored_span(app):
-    """The retake path the runbook promises. `POST /index` records nothing on a store that is not empty, so a
-    `git reset --hard` on its own leaves the discarded edit's span on top, still VALID. One turn ends with the
-    `Stop` that re-checks and the index follows it back."""
+    """The re-index path. `POST /index` records nothing on a store that is not empty, so a `git reset --hard` on
+    its own leaves the discarded edit's span on top, still VALID. One turn ends with the `Stop` that re-checks
+    and the index follows it back."""
     h, root, _, _ = app
     repo = str(h.repo.path)
 
