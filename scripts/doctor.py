@@ -25,6 +25,7 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -336,6 +337,24 @@ def installed_tree(m: dict | None) -> None:
     ok(f"installed tree {app} matches its source {source}{' at ' + head if head else ''}: {len(files)} files, same bytes")
 
 
+def gateway_started_at(pid: int) -> float | None:
+    """The epoch second the gateway process started, or None when ps cannot say.
+
+    A running gateway loads hooks.json once, at start. The file's mtime against this value is how the doctor tells
+    an enable whose entries are live from one whose entries are waiting for a restart.
+    """
+    try:
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10)
+        return time.mktime(time.strptime(" ".join(out.stdout.split()), "%a %b %d %H:%M:%S %Y"))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def hooks_after_start(hooks_mtime: float | None, started_at: float | None) -> bool:
+    """Whether the hook store was written after the gateway that reads it started, which leaves the hooks inert."""
+    return bool(hooks_mtime and started_at and hooks_mtime > started_at + 1)
+
+
 def main() -> int:
     print(f"ossuary doctor: app root {ROOT}, python {sys.version.split()[0]}")
     m = manifest()
@@ -348,6 +367,14 @@ def main() -> int:
     installed_tree(m)
     pid = rh.gateway_pid()
     print(f"note  gateway {'running, pid ' + str(pid) if pid else 'not running'}")
+    if pid:
+        try:
+            written = rh.hooks_file().stat().st_mtime
+        except OSError:
+            written = None
+        if hooks_after_start(written, gateway_started_at(pid)):
+            print("note  hooks.json changed after the gateway started; a running gateway loads it at start, so "
+                  "restart the gateway if the gate is not firing")
     print(f"{'FAIL' if problems else 'ok'}    {len(problems)} problem(s)")
     return 1 if problems else 0
 
