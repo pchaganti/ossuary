@@ -1,6 +1,6 @@
 # Install proof
 
-One page a judge can read without running anything. It is filled from a clean macOS account, with the date recorded in the Environment table, and every block is pasted output rather than a summary.
+One page a judge can read without running anything, in two parts. The run sheet below is what a clean-account install fills: the date is recorded in the Environment table, every block is pasted output rather than a summary, and a block still in angle brackets is a run that has not been made. The appendix holds the capture taken so far, from an isolated Crew home on the development machine.
 
 ## The claim
 
