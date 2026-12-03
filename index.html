@@ -154,6 +154,10 @@ html.js .player .play{display:inline-flex}
 .drift-band{position:relative;display:flex;align-items:center;justify-content:center;min-height:120px}
 .drift-band::before{content:"";position:absolute;left:0;right:0;top:50%;height:3px;background:var(--stale)}
 .drift-band span{position:relative;padding:5px 8px;background:var(--surface);color:#F08A4B;font:10px/1.4 var(--mono);letter-spacing:.08em}
+html.js .drift-band::before{transform:scaleX(0);transform-origin:left;transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+html.js .drift-band.in::before{transform:scaleX(1)}
+html.js .drift-band span{opacity:0;transition:opacity .4s ease .5s}
+html.js .drift-band.in span{opacity:1}
 .drift-meta{margin:22px 0 0;color:var(--muted);font:12px/1.6 var(--mono)}
 .text-link{color:var(--text);font-weight:600}
 .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
@@ -184,7 +188,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 @media (max-width:680px){
   .shell{width:min(100% - 32px,1180px)}
   .nav-links{gap:14px}
-  .nav-links a[href="#how"],.nav-links a[href="#states"]{display:none}
+  .nav-links a[href="#how"],.nav-links a[href="#receipts"],.nav-links a[href="#states"]{display:none}
   .hero{padding:48px 0}
   .section{padding:64px 0}
   .drift{padding:20px}
@@ -211,8 +215,9 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   <div class="shell nav-inner">
     <a class="brand" href="./"><img src="assets/icon.png" alt="" width="26" height="26">Ossuary</a>
     <div class="nav-links">
-      <a href="#demo">Demo</a>
+      <a href="#demo">Video</a>
       <a href="#how">How it works</a>
+      <a href="#receipts">Receipts</a>
       <a href="#states">States</a>
       <a class="source" href="https://github.com/pchaganti/ossuary">Source</a>
     </div>
@@ -365,7 +370,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" id="receipts">
     <div class="shell">
       <div class="section-head">
         <div>
@@ -445,6 +450,19 @@ document.documentElement.classList.add("js");
     player.classList.remove("playing");
     video.currentTime = 0;
   });
+})();
+(function () {
+  var band = document.querySelector(".drift-band");
+  if (!band || !("IntersectionObserver" in window)) return;
+  var once = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        band.classList.add("in");
+        once.disconnect();
+      }
+    });
+  }, { threshold: 0.6 });
+  once.observe(band);
 })();
 document.querySelectorAll("[data-copy-target]").forEach(function (button) {
   var source = document.getElementById(button.getAttribute("data-copy-target"));
