@@ -104,6 +104,8 @@ grep -RInE "min-height:\s*(44|32)px|height:\s*(44|32)px" ui/src | head -5 || tru
 
 PASS: no `overflow-x: auto` in the inspector, and the 44px or 32px row heights appear. A horizontal scroller inside a 380px panel is the failure this check exists for. The 25-row virtualisation threshold is not a static value, so it is proved by the long-list recipe in section C rather than here.
 
+One gutter is held in the same place: `tests/test_ui_contract.py` asserts `--oss-gutter: 24px`, the 16px override below a 768px viewport, and that the bars, the rows, the month headings and the tagline all take their inset from that token. A block that starts at 12px while the host header starts at 24 now fails the suite instead of the eye.
+
 ## B. Runtime checks, pasted into the panel's console
 
 The panel is an in-process module, so the dashboard console sees it. With the Docket open, paste each snippet and copy the printed object into the journal.
