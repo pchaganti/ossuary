@@ -55,6 +55,8 @@ Type: interface 13/18, claim sentence 14/20, mono 12/16 for paths, hashes and co
 
 Space: 4, 8, 12, 16, 24. Radius 6. Focus ring 2px `valid` at 60%. Row height 44 for two lines, 32 for meta only.
 
+One gutter: every bar, row and the tagline start on the host header's own left edge, 24px, and 16px below a 768px viewport. That number is measured from the host's `PageHeader`, not chosen here, so the title and the first column share one edge and the panel never shows two.
+
 Motion: 120ms ease-out when a chip changes, 180ms when the drift band collapses. Nothing loops, nothing bounces, and `prefers-reduced-motion` sets both to 0ms.
 
 ## 3. The Docket
