@@ -95,9 +95,7 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 | Agents | `agents/archivist.json`, `auditor.json`, `investigator.json` |
 | Skills | `skills/state-aware-memory/SKILL.md` |
 | Jobs and cron | the `revalidate` durable job behind the Inspector button, the 02:00 Pacific `nightly-revalidation` script cron |
-| Lessons | `POST /api/apps/ossuary/lesson`, flushed to the host's `POST /api/lessons` |
 | UI surfaces | Docket panel tab, Graveyard page, file-menu item, review-count badge, gated chat launcher |
-| Property-based tests | `tests/properties/` |
 | Power | `power/plugin.json` |
 
 ## Limits
