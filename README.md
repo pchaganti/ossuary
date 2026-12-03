@@ -41,7 +41,7 @@ Check the gateway's version in the dashboard, not only `kirocrew --version`: the
    kirocrew app update ossuary                                     # rebuild in place; a second install is refused
    ```
 
-   An update replaces the code and bundles and keeps `data/`. Back up `data/ledger/` first if the ledger matters: the store is append-only, and a copy is the only way back from a bad write. Use the URL form for a clean install; the path form copies the directory as it is on disk.
+   An update replaces the code and bundles and keeps `data/`. Back up `data/ledger/` first if the ledger matters: the store is append-only, so a copy is the only way back from a bad write. Use the URL form for a clean install; the path form copies the directory as it is on disk.
 
 2. **Enable** it while the gateway is running, from the dashboard or with `kirocrew app enable`, then open a new chat. A chat that is already open is not given the new MCP server (#38582).
 
@@ -50,7 +50,7 @@ Check the gateway's version in the dashboard, not only `kirocrew --version`: the
    - **The trust dialog.** A CLI enable cannot open it. On a clean install it exits 1 with `blocked by execution policy` and leaves the app disabled until you trust it from the dashboard, or until `agent.apps_trusted` names it (`apps_trusted_local` for a path install).
    - **No gateway.** A CLI enable with no gateway records the app but skips `setup.onEnable`, and boot does not replay it. `setup.onEnable` registers the hooks and indexes the repository when `repoPath` is already set.
 
-3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; until it is, the tools report that no repository is configured. The Docket indexes on its first empty open once it is set, or on `Index repository`; the Graveyard page never indexes on its own, so an install that has only been opened there still reads zero.
+3. **Point it at a repository.** Set `repoPath` to the repository you want audited. Enable works before this is set; until it is, the tools report that no repository is configured. The Docket indexes on its first empty open once it is set, or on `Index repository`; the Graveyard never indexes on its own, so an install opened only there reads zero.
 
    One install can serve every repository a chat works in: the hooks resolve the work tree from the write path or the turn's `cwd`, the tools take an optional `repo`, and the Docket and the Graveyard draw a `Repository` picker once the ledger holds two. `repoPath` remains the default for anything that names none.
 
@@ -67,7 +67,7 @@ Run both from the checkout. `doctor.py` reads the installed app and reports its 
 
 ## What it does
 
-- **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips names that appear twice, represents a class by its methods, and cites a top-level definition to a test when exactly one test calls it.
+- **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips duplicate names, represents a class by its methods, and cites a definition to a test when exactly one test calls it.
 - **A Stop hook that keeps the index current.** It rechecks the claims anchored in the files the new commit changed, supersedes a `STALE` index claim with what the file says now, and leaves an unresolvable definition `UNVERIFIABLE` rather than inventing a replacement.
 - **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path an agent-recorded claim anchors when no fresh recall covers it and the host supplies the path. A path with no belief passes, and an index claim never covers one.
 - **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
