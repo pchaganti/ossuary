@@ -8,7 +8,9 @@
 
 Both the Hooks-page store (installed by scripts/register_hooks.py) and the repo's recall-gate.json call this file.
 Every path is resolved from __file__, because the gateway runs hooks from its own working directory with an
-allowlisted environment. PreToolUse reads the store with a read-only SQLite connection: a hook subprocess holds
+allowlisted environment. The repository is not: both events carry the session's `cwd` and a write carries its
+target path, so one install answers for whichever repository the session is in, and `repoPath` is the fallback for
+a host that supplies neither. PreToolUse reads the store with a read-only SQLite connection: a hook subprocess holds
 no app token, so the in-gateway recall-ticket route is not reachable from here. Stop needs the write lock: it is
 what records the check that makes a stale row visible without anyone calling a tool, so it opens the store for
 writing (WAL, short busy timeout) and gives itself a wall-clock budget. No traceback reaches stderr.
@@ -52,12 +54,33 @@ def git(repo: str, *args: str) -> str:
     return out.stdout.strip()
 
 
-def repo_path() -> str | None:
+def configured_repo() -> str | None:
     try:
         value = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8")).get("repoPath")
     except (OSError, ValueError, AttributeError):
         return None
     return value if isinstance(value, str) and value.strip() else None
+
+
+def repo_for(path: str | None, cwd: str | None) -> str | None:
+    """The repository a write or a turn belongs to: the write path's work tree, then the session's cwd, then repoPath.
+
+    A relative path is joined to the session's cwd before the tree is looked up, because that is where the host's
+    tool call ran. A path that is inside no work tree yields no candidate, and the next one is tried.
+    """
+    from backend import trace_store
+
+    start = path
+    if start and not os.path.isabs(start) and cwd:
+        start = os.path.join(cwd, start)
+    for candidate in (start, cwd):
+        if not candidate:
+            continue
+        base = candidate if os.path.isdir(candidate) else os.path.dirname(candidate)
+        found = trace_store.repo_for(base)
+        if found:
+            return found
+    return configured_repo()
 
 
 def read_only_store() -> sqlite3.Connection:
@@ -115,9 +138,10 @@ def pre_tool_use(event: dict) -> int:
         return ALLOW
     from backend import recall
 
-    repo = repo_path()
+    cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else None
+    repo = repo_for(raw, cwd)
     if repo is None:
-        note("no repository configured; set repoPath in data/config.json")
+        note("no git work tree for this write and no repoPath configured; allowing")
         return ALLOW
     head = None
     try:
@@ -153,7 +177,7 @@ def load_refusals() -> dict:
 
 
 def save_refusal(key: str, head: str) -> None:
-    """Add one `<session_key>|<HEAD>` entry. Other sessions' entries are kept."""
+    """Add one `<session_key>|<repo>|<HEAD>` entry. Other sessions' entries are kept."""
     entries = load_refusals()
     entries[key] = head
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -162,12 +186,19 @@ def save_refusal(key: str, head: str) -> None:
     os.replace(tmp, STOP_FILE)
 
 
-def baseline(conn, session_key: str, entries: dict) -> str | None:
-    """The newest HEAD this session was refused at, else the repository's first recorded check."""
-    mine = [v for k, v in entries.items() if k.startswith(session_key + "|")]
+def baseline(conn, session_key: str, repo: str, entries: dict, repo_id: str) -> str | None:
+    """The newest HEAD this session was refused at in this repository, else that repository's first check.
+
+    The repository is part of the key: one session can move between work trees, and a baseline from another one
+    is a commit that this repository may not even contain.
+    """
+    prefix = f"{session_key}|{repo}|"
+    mine = [v for k, v in entries.items() if k.startswith(prefix)]
     if mine:
         return mine[-1]
-    row = conn.execute("SELECT head_at_check FROM checks WHERE head_at_check IS NOT NULL ORDER BY check_id LIMIT 1").fetchone()
+    row = conn.execute(
+        "SELECT k.head_at_check FROM checks k JOIN claims c ON c.claim_id = k.claim_id "
+        "WHERE c.repo_id = ? AND k.head_at_check IS NOT NULL ORDER BY k.check_id LIMIT 1", (repo_id,)).fetchone()
     return row["head_at_check"] if row else None
 
 
@@ -232,15 +263,17 @@ def stop(event: dict) -> int:
     if not isinstance(session_key, str) or not session_key:
         note("Stop carried no session_key; not refusing")
         return ALLOW
-    repo = repo_path()
+    cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else None
+    repo = repo_for(None, cwd)
     if repo is None:
+        note("no git work tree for this turn and no repoPath configured; not refusing")
         return ALLOW
     try:
         head = git(repo, "rev-parse", "HEAD")
     except Exception as exc:
         note(f"cannot read HEAD: {type(exc).__name__}: {str(exc)[:200]}")
         return ALLOW
-    key = f"{session_key}|{head}"
+    key = f"{session_key}|{repo}|{head}"
     entries = load_refusals()
     if key in entries:
         return ALLOW
@@ -250,7 +283,8 @@ def stop(event: dict) -> int:
         conn = trace_store.open_store(DATA_DIR, busy_timeout_ms=2000)
         try:
             maintain(conn, repo, deadline)
-            paths = drifted_paths(conn, repo, head, baseline(conn, session_key, entries))
+            paths = drifted_paths(conn, repo, head,
+                                  baseline(conn, session_key, repo, entries, os.path.realpath(repo)))
         finally:
             conn.close()
     except Exception as exc:

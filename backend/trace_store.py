@@ -774,6 +774,19 @@ def repo_root(repo) -> str:
     return os.path.realpath(out.decode().strip())
 
 
+def repo_for(start) -> str | None:
+    """The work tree containing `start`, realpathed, or None when it is not inside one.
+
+    One install answers for whichever repository a session is working in, so the gate and the Stop hook ask the
+    file (or the turn's working directory) which tree it belongs to. `repoPath` is the fallback for a host that
+    supplies neither, not the only answer.
+    """
+    try:
+        return repo_root(start)
+    except (GitError, OSError, ValueError):
+        return None
+
+
 def git_blob_sha(repo, commit: str, path: str) -> str:
     """`git rev-parse <commit>:<path>`, checked to be a blob. Captured once at write, never re-derived."""
     if not _SHA_RE.match(commit):

@@ -60,8 +60,8 @@ def record(h, conn, obj="O", anchors=None):
     return trace_store.record_claim(conn, repo, ci, checker=validity.checker_for(repo)).claim_id
 
 
-def write_event(path, tool="Write File"):
-    return {"hook_event_name": "PreToolUse", "cwd": "/", "tool_name": tool, "session_key": "dashboard:t",
+def write_event(path, tool="Write File", cwd="/"):
+    return {"hook_event_name": "PreToolUse", "cwd": cwd, "tool_name": tool, "session_key": "dashboard:t",
             "tool_input": {"path": path, "text": "x"}}
 
 
@@ -164,8 +164,8 @@ def test_handler_works_from_another_working_directory_and_writes_nothing_on_pre_
 
 
 # ---- Stop ------------------------------------------------------------------------------------
-def stop_event(session="dashboard:a"):
-    return {"hook_event_name": "Stop", "cwd": "/", "session_key": session, "hook_continuation_count": 0}
+def stop_event(session="dashboard:a", cwd="/"):
+    return {"hook_event_name": "Stop", "cwd": cwd, "session_key": session, "hook_continuation_count": 0}
 
 
 def test_stop_refuses_once_per_session_and_head_and_keeps_every_pair(app):
@@ -178,8 +178,8 @@ def test_stop_refuses_once_per_session_and_head_and_keeps_every_pair(app):
     assert run(root, "stop", stop_event("dashboard:a"))[1] == ""     # same pair: once
     assert json.loads(run(root, "stop", stop_event("dashboard:b"))[1])["decision"] == "block"
     pairs = json.loads((data / "stop-refusal.json").read_text())
-    head = h.repo.head()
-    assert pairs == {f"dashboard:a|{head}": head, f"dashboard:b|{head}": head}
+    head, repo = h.repo.head(), os.path.realpath(str(h.repo.path))
+    assert pairs == {f"dashboard:a|{repo}|{head}": head, f"dashboard:b|{repo}|{head}": head}
 
 
 def test_stop_is_quiet_once_a_claim_is_recorded_at_head(app):
@@ -298,6 +298,52 @@ def test_stop_without_a_session_key_or_head_does_not_refuse(app):
     (data / "config.json").write_text(json.dumps({"repoPath": str(data)}))   # not a git work tree
     assert run(root, "stop", stop_event())[:2] == (0, "")
     assert not (data / "stop-refusal.json").exists()
+
+
+# ---- one install, any repository ------------------------------------------------------------
+def record_in(h, conn, path=P, obj="O"):
+    """A belief in `h`'s own repository, recorded into the store the hook reads."""
+    repo = str(h.repo.path)
+    ci = trace_store.ClaimInput(repo_id=os.path.realpath(repo), subject="cited()", predicate="returns", object=obj,
+                                author_agent="test",
+                                anchors=(trace_store.AnchorInput("path_blob", path=path),), scope_paths=(path,))
+    return trace_store.record_claim(conn, repo, ci, checker=validity.checker_for(repo)).claim_id
+
+
+def test_the_gate_answers_for_the_repository_the_write_lands_in(app, tmp_path):
+    """repoPath still names the first repository; a write in a second one is judged against the second."""
+    h, root, _, conn = app
+    record(h, conn)
+    other = rb.linear(tmp_path / "repo2")
+    record_in(other, conn)
+    target = str(other.repo.path / P)
+    code, _, err = run(root, "pre-tool-use", write_event(target, cwd=str(other.repo.path)), cwd=str(other.repo.path))
+    assert code == 2, err
+    assert "call recall_claims first" in err and P in err
+    # The configured repository still answers for its own path.
+    assert run(root, "pre-tool-use", write_event(str(h.repo.path / P)))[0] == 2
+
+
+def test_stop_rechecks_the_repository_of_the_turn(app, tmp_path):
+    h, root, data, conn = app
+    other = rb.linear(tmp_path / "repo2")
+    record_in(other, conn)
+    other.repo.commit({P: rb.PY_BODY.format(n=99)}, "drift in the second repository")
+    code, out, err = run(root, "stop", stop_event(cwd=str(other.repo.path)), cwd=str(other.repo.path))
+    assert code == 0 and "src/p.py changed" in out, (out, err)
+    assert json.loads(out)["decision"] == "block"
+    entries = json.loads((data / "stop-refusal.json").read_text())
+    assert entries and all(str(other.repo.path) in k for k in entries)
+
+
+def test_without_a_work_tree_and_without_config_the_hooks_allow(app, tmp_path):
+    h, root, data, conn = app
+    record(h, conn)
+    (data / "config.json").unlink()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    assert run(root, "pre-tool-use", write_event(str(outside / "a.py"), cwd=str(outside)), cwd=str(outside))[0] == 0
+    assert run(root, "stop", stop_event(cwd=str(outside)), cwd=str(outside))[0] == 0
 
 
 # ---- the store installers --------------------------------------------------------------------
