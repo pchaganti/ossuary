@@ -210,6 +210,13 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 @media (max-height:800px) and (min-width:960px){
   .hero{padding:48px 0 40px}
 }
+@media (prefers-contrast:more){
+  :root{--dim:#9AA1AC}
+  .nav{border-bottom-width:2px}
+  .section{border-bottom-width:2px}
+  .transit{border-top-width:2px;border-bottom-width:2px}
+  .video-frame,.layer,.state-group,.compare-card,.table-wrap,.install,.command,.button,.chip,.nav-links .source,.command button{border-width:2px}
+}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *{transition:none!important}
