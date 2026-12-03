@@ -88,6 +88,9 @@ h1 span{color:var(--accent)}
 .section-head{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:56px;margin-bottom:44px}
 h2{margin:0;font-size:clamp(32px,4vw,52px);line-height:1.08;letter-spacing:-.04em;font-weight:650}
 .section-head p{margin:0;max-width:60ch;color:var(--muted);font-size:17px}
+.section-head.stacked{grid-template-columns:1fr;gap:18px}
+.section-head.stacked h2{text-wrap:balance}
+.section-head.stacked p{max-width:none;text-wrap:pretty}
 .video-frame{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;box-shadow:0 28px 90px rgba(0,0,0,.42)}
 .player{position:relative}
 .player .poster{display:block;width:100%;height:auto;aspect-ratio:16/9}
@@ -220,7 +223,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 
   <section class="section" id="compare">
     <div class="shell">
-      <div class="section-head">
+      <div class="section-head stacked">
         <div>
           <p class="eyebrow">The difference</p>
           <h2>The same sentence. One returns stale.</h2>
