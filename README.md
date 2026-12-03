@@ -2,7 +2,9 @@
 
 <img src="assets/icon.png" alt="Ossuary icon" width="128">
 
-Agent memory that checks itself. A ledger of claims about the code, installed as a Kiro Crew app: each claim is anchored to the commit it was true at, and retired when the tree stops agreeing.
+**Memory that knows when the code moved.**
+
+An append-only claim ledger, installed as a Kiro Crew app. Each claim is anchored to the commit it was true at, and retired when the tree stops agreeing.
 
 <a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-960.jpg" alt="The Docket after one commit: each retired claim reads SUPERSEDED beside the VALID claim that replaced it" width="960"></a>
 
