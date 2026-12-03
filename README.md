@@ -68,10 +68,10 @@ Run both from the checkout. `doctor.py` reads the installed app and reports its 
 ## What it does
 
 - **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips duplicate names, represents a class by its methods, and cites a definition to a test when exactly one test calls it.
-- **A Stop hook that keeps the index current.** It rechecks the claims anchored in the files the new commit changed, supersedes a `STALE` index claim with what the file says now, and leaves an unresolvable definition `UNVERIFIABLE` rather than inventing a replacement.
+- **A Stop hook that keeps the index current.** It rechecks the claims anchored in the files the new commit changed and supersedes a `STALE` index claim with what the file says now. A definition it cannot locate stays `UNVERIFIABLE`.
 - **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path an agent-recorded claim anchors when no fresh recall covers it and the host supplies the path. A path with no belief passes, and an index claim never covers one.
 - **A nightly sweep.** A script with no model in it revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
-- **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`. Every tool that reads or writes a repository takes an optional `repo` path; without it, a named claim's own repository decides, then an absolute anchor's tree, then `repoPath`.
+- **Five tools** over MCP: `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`. Each takes an optional `repo` path.
 - **Eight states**: `VALID`, `STALE`, `REFUTED`, `GONE`, `UNVERIFIABLE`, `CONTRADICTED`, `SUPERSEDED`, `QUARANTINED`.
 
 ## What you see
@@ -94,6 +94,7 @@ The ledger is the record (`data/ledger/ossuary.db`). The Docket is computed from
 | Skills | `skills/state-aware-memory/SKILL.md` |
 | Jobs and cron | the `revalidate` durable job behind the Inspector button, the 02:00 Pacific `nightly-revalidation` script cron |
 | UI surfaces | Docket panel tab, Graveyard page, file-menu item, review-count badge, gated chat launcher |
+| Property-based tests | `tests/properties/`: nine Hypothesis properties over generated git histories, run with `.venv/bin/python -m pytest tests/properties -q`. Two negative controls (`--negative-control validate-valid` and `recall-flat`) must fail properties 7 and 6 |
 | Power | `power/plugin.json` |
 
 ## Limits
