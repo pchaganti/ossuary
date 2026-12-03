@@ -4,7 +4,7 @@
 
 A memory ledger for Kiro agents, installed as a Crew app. It reads the repository, anchors every claim to the commit it was true at, and retires it when the tree stops agreeing.
 
-[Quick start](#quick-start) · [What it does](#what-it-does) · [Recorded replay](https://pchaganti.github.io/ossuary/replay/) · [Limits](#limits)
+[Quick start](#quick-start) · [What it does](#what-it-does) · [Limits](#limits)
 
 Your Kiro agent remembers that `PaymentProviderV1` takes a plain amount. The code moved to `V2` five days ago. The memory is still there, still confident, and the next edit is written against an interface that no longer exists. Git knows exactly when the world changed. Ossuary asks it.
 
@@ -14,11 +14,11 @@ A file that moved comes back `STALE`. A cited test that now fails comes back `RE
 
 ## The demo, in three steps
 
-1. Open the Docket panel. On a fresh install it fills itself: every definition in the repository, each pinned to the commit it was read at.
+1. Open the Docket panel, and pick the repository in its `Repository` select when the ledger holds more than one. On a fresh install it fills itself: every definition in the repository, each pinned to the commit it was read at.
 2. Ask the agent to make an ordinary change and commit it.
 3. Look again. The definition's old row is `SUPERSEDED`, a new row holds what the file says now, and the Graveyard names the commit that retired it and the claim that replaced it.
 
-The 69-second demo and the recorded replay are at [pchaganti.github.io/ossuary](https://pchaganti.github.io/ossuary/). The replay is a static transcript of one fixture run and needs no gateway.
+The 69-second demo is embedded on the landing page at [pchaganti.github.io/ossuary](https://pchaganti.github.io/ossuary/) and needs no gateway.
 
 ## Quick start
 
