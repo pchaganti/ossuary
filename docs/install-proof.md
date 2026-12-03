@@ -1,6 +1,6 @@
 # Install proof
 
-One page a judge can read without running anything, in two parts. The run sheet below is what a clean-account install fills: the date is recorded in the Environment table, every block is pasted output rather than a summary, and a block still in angle brackets is a run that has not been made. The appendix holds the capture taken so far, from an isolated Crew home on the development machine.
+One page a judge can read without running anything, in two parts. The run sheet below is what a clean-account install fills: the date is recorded in the Environment table, every block is pasted output rather than a summary, and a block still in angle brackets is a run that has not been made. The appendix holds the captures taken so far, from isolated Crew homes on the development machine.
 
 ## The claim
 
@@ -84,15 +84,91 @@ Record the approval mode and whether `tool_input.path` was present. The November
 | Auto-approve badge | `<visible when /api/status reports yolo: true; absent when off or on error>` |
 | Disable and re-enable | `<hook store and MCP entry before and after>` |
 
-## Appendix: the trust dialog, captured on this machine
+## What this page does not prove
 
-Not the clean account. This capture is from an isolated Crew home on the development machine, on December 2, 2026, and it is here because the dialog's own text is evidence this page otherwise only describes. The clean-account run replaces it rather than adding to it.
+It is one machine and one run. The host-shape claims were proved on a disposable probe app; the December 3 run in the appendix proves the install for Ossuary, but not the gate, the panel, the Stop continuation or a clean account. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
 
-The dashboard refuses a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below."
+## Appendix: installs run on this machine
+
+Not the clean account. These captures are from isolated Crew homes on the development machine, on December 2 and December 3, 2026, and they are here because the dialog's own text and one whole install are evidence this page otherwise only describes. The clean-account run replaces them rather than adding to them.
+
+### December 3: the public URL, in a fresh Crew home
+
+The repository is public, so the URL route is open. One temp directory served as `HOME` and `KIROCREW_HOME`, with no configuration of any kind:
+
+```text
+Cloning https://github.com/pchaganti/ossuary.git with your git credentials...
+Cloning into '/private/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu'...
+   Fetched ossuary at cfb3b3430d42 into /private/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu
+✅ installed ossuary v1.0.0
+
+   Run: kirocrew app enable ossuary
+   To update it later: git -C /private/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu pull, then kirocrew app update ossuary
+```
+
+The first enable was refused, which is the execution policy doing its job:
+
+```text
+❌ gateway refused: blocked by execution policy: third-party app execution is disabled; trust this app alone from the dashboard's App Store, whose install, update and enable prompts ask for it (agent.apps_trusted), or set agent.apps_allow_third_party=true to allow every third-party app's Python, backend, and manifest shell code. Toggle the app in the dashboard instead.
+```
+
+With `agent.apps_trusted` naming only this app, the same command enabled it against a gateway on port 5491:
+
+```text
+… applying enable for ossuary through the running gateway (may take up to 5 minutes)
+✅ enabled ossuary
+   Agents registered: 3
+   Skills registered: 1
+```
+
+`repoPath` was set to the checkout the install came from, and the app's own index route read the tree:
+
+```text
+{"head": "cfb3b3430d42495e15688d8cb493c6fd5ef3aac5", "files": 102, "existing": 0, "ambiguous": 187, "contained": 48, "cited": 55, "recorded": 1386}
+```
+
+`scripts/doctor.py` from that checkout:
+
+```text
+ossuary doctor: app root /private/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu, python 3.13.13
+ok    app.json parses: ossuary 1.0.0, minKiroCrewVersion 0.14.0
+ok    10 declared paths exist
+ok    hook ossuary-recall-gate (PreToolUse, matcher '*', enabled True): /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 /private/tmp/ossuary-proof/.kiro/crew/apps/ossuary/.kiro/hooks/ossuary_hook.py pre-tool-use
+ok    hook ossuary-recall-gate runs on /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 (the app's own)
+ok    hook ossuary-stop-gate (Stop, matcher '', enabled True): /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 /private/tmp/ossuary-proof/.kiro/crew/apps/ossuary/.kiro/hooks/ossuary_hook.py stop
+ok    hook ossuary-stop-gate runs on /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12 (the app's own)
+ok    ossuary:ossuary entry: {"args": ["-s", "/private/tmp/ossuary-proof/.kiro/crew/apps/ossuary/mcp/server.py"], "command": "/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12", "x-kirocrew-app-source": "ossuary:ossuary"}
+ok    MCP command resolves: /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12; server operand /private/tmp/ossuary-proof/.kiro/crew/apps/ossuary/mcp/server.py
+ok    MCP server ossuary answered from /tmp with 5 tools
+ok    hook handler exits 2 on an empty PreToolUse event
+ok    cron nightly-revalidation: scripts/nightly_sweep.py defines run(ctx); it reads /tmp/ossuary-proof/.kiro/crew/apps/ossuary/data/config.json
+ok    repoPath is '/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu', from the installed app at /tmp/ossuary-proof/.kiro/crew/apps/ossuary: /tmp/ossuary-proof/.kiro/crew/apps/ossuary/data/config.json
+ok    ledger at /tmp/ossuary-proof/.kiro/crew/apps/ossuary/data/ledger/ossuary.db (the installed app at /tmp/ossuary-proof/.kiro/crew/apps/ossuary) holds 1386 claim(s) for repoPath '/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu'
+ok    no claim in /tmp/ossuary-proof/.kiro/crew/apps/ossuary/data/ledger/ossuary.db (the installed app at /tmp/ossuary-proof/.kiro/crew/apps/ossuary) anchors build output
+ok    installed tree /tmp/ossuary-proof/.kiro/crew/apps/ossuary matches its source /private/tmp/ossuary-proof/.kiro/crew/app-git-checkouts/ossuary-k3_hmmdu at cfb3b34: 166 files, same bytes
+note  gateway running, pid 42027
+ok    0 problem(s)
+```
+
+`scripts/verify_mcp_registration.py` from the same checkout, its verdict lines after the registration JSON it echoes:
+
+```text
+PASS: command resolves to /Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/bin/python3.12
+PASS: server operand is /private/tmp/ossuary-proof/.kiro/crew/apps/ossuary/mcp/server.py
+PASS: initialize answered, protocolVersion 2025-06-18
+PASS: tools/list returned get_obligations, recall_claims, record_claim, supersede_claim, validate_claim
+PASS: get_obligations returned 0 entries
+```
+
+What this proves: a cold install from the public URL with no credentials for the repository, an enable that ran `setup.onEnable` on the gateway's own 3.12, both hooks registered on that interpreter, five tools answering, 1386 claims in the ledger for the configured path, and an installed tree byte-identical to its source at `cfb3b34`. What it does not prove: a chat, the gate, the panel, the Stop continuation, or a clean account.
+
+### December 2: the trust dialog, while the repository was private
+
+The dashboard then refused a registry URL for a private repository outright: "Registry-URL install works only for public repos. For a private repo, clone it locally first, then use Install from Path below."
 
 ![The Discover page's External Registries dialog, showing the registry-URL warning above the Install from Path field](../assets/install-proof/registry-private-refusal.png)
 
-So this is the path route: the checkout installed with `kirocrew app install <path>` into a fresh isolated Crew home, then Enable on its Apps page.
+That refusal is why this capture is a path install: the checkout path installed into a fresh isolated Crew home, then Enable on its Apps page.
 
 ![The trust dialog headed Trust “Ossuary” to run its own code?, listing the three grants, the two paths it calls (/api/status and /api/lessons), Source: Local install, and the Cancel and Trust this app and enable buttons](../assets/install-proof/trust-dialog.png)
 
@@ -102,6 +178,4 @@ The dialog names the app and only the app, lists the three grants (run its own c
 
 After that button the page reads Enabled, v1.0.0, source Local install, with Disable, Sync and Uninstall. The cards below record what the enable registered: Permissions lists `/api/status`, `/api/lessons`, `/api/apps/ossuary` and `/api/apps/ossuary/*`, with `Cron: yes`; MCP Servers lists `ossuary` on `python3`; Resources lists the three agents, the skill and the nightly revalidation; Details records the install date, `Origin: Local`, `Resources: Gateway`, `Lifecycle: Gateway` and `Min Kiro Crew: v0.14.0`. Against that install, `scripts/doctor.py` reported `0 problem(s)`, five tools answering, and both hooks on the app's own 3.12.
 
-## What this page does not prove
 
-It is one machine and one run. The host-shape claims were proved on a disposable `kc-probe` app; this page still has to prove them for Ossuary. The trust dialog above was captured from an isolated Crew home, which shows the dialog's text and the enable that follows it, not a clean account. The Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
