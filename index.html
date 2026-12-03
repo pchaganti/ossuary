@@ -181,6 +181,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
 @media (max-width:680px){
   .shell{width:min(100% - 32px,1180px)}
   .nav-links{gap:14px}
+  .nav-links a{display:inline-flex;align-items:center;min-height:44px}
   .nav-links a[href="#compare"],.nav-links a[href="#receipts"]{display:none}
   .hero{padding:48px 0}
   .section{padding:64px 0}
@@ -204,6 +205,7 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   tbody td{padding:0;border:0}
   tbody td+td{margin-top:8px}
   td:nth-child(2),td:last-child{width:auto}
+  td[data-label]::before{content:attr(data-label) " ";color:var(--dim);font:11px/1.45 var(--mono);letter-spacing:.08em;text-transform:uppercase}
 }
 @media (max-height:800px) and (min-width:960px){
   .hero{padding:48px 0 40px}
@@ -385,9 +387,9 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
           <caption>Fixture drift-lab · HEAD 8b54c29 · first change efa2b90</caption>
           <thead><tr><th scope="col">State</th><th scope="col">Claim</th><th scope="col">Evidence</th></tr></thead>
           <tbody>
-            <tr class="row-stale"><td><span class="chip stale">STALE</span></td><td>PaymentService.pay calls provider.charge with the amount</td><td>payments/service.py changed after 31794ca</td></tr>
-            <tr class="row-contradicted"><td><span class="chip contradicted">CONTRADICTED</span></td><td>PaymentProviderV2 takes a payment with a single charge call</td><td>same subject and predicate as 01HF7YCYBG1F591JXY0WZXJN7R</td></tr>
-            <tr class="row-valid"><td><span class="chip valid">VALID</span></td><td>PaymentService uses PaymentProviderV2</td><td>2 anchors match at 8b54c29</td></tr>
+            <tr class="row-stale"><td><span class="chip stale">STALE</span></td><td>PaymentService.pay calls provider.charge with the amount</td><td data-label="Evidence">payments/service.py changed after 31794ca</td></tr>
+            <tr class="row-contradicted"><td><span class="chip contradicted">CONTRADICTED</span></td><td>PaymentProviderV2 takes a payment with a single charge call</td><td data-label="Evidence">same subject and predicate as 01HF7YCYBG1F591JXY0WZXJN7R</td></tr>
+            <tr class="row-valid"><td><span class="chip valid">VALID</span></td><td>PaymentService uses PaymentProviderV2</td><td data-label="Evidence">2 anchors match at 8b54c29</td></tr>
           </tbody>
         </table>
       </div>
