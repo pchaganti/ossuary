@@ -89,7 +89,7 @@ kirocrew app install https://github.com/pchaganti/ossuary.git
 
 An update replaces the code and bundles and keeps `data/`. Back up `data/ledger/` first: the store is append-only, so a copy is the only way back from a bad write.
 
-**2. Enable** it while the gateway is running, from the dashboard or with `kirocrew app enable ossuary`, then open a new chat. A chat that was already open does not get the new MCP server.
+**2. Enable** it while the gateway is running, from the dashboard or with `kirocrew app enable ossuary`, then restart the gateway once: it reads `hooks.json` when it starts, so both hooks are registered but do not fire until the next start. In the desktop app that is Settings, then About, then Restart gateway. Then open a new chat; a chat that was already open does not get the new MCP server.
 
 <details>
 <summary>If the enable does not take</summary>

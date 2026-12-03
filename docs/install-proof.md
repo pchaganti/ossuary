@@ -86,7 +86,7 @@ Record the approval mode and whether `tool_input.path` was present. The November
 
 ## What this page does not prove
 
-It is one machine and one run. The host-shape claims were proved on a disposable probe app; the December 3 run in the appendix proves the install for Ossuary, and the handler probe at the end of that appendix proves the block, the recall ticket and the Stop refusal at the installed hook entry, though it is not a model turn. The panel, the Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
+It is one machine and one run. The host-shape claims were proved on a disposable probe app; the December 3 run in the appendix proves the install for Ossuary, and the handler and real-chat probes at the end of that appendix prove the block, the recall ticket, the retry and the Stop refusal at the installed hook entry. The panel, the Stop continuation, the nightly sweep and the replay page are separate checks. A pathless edit is left to the Stop hook, not blocked by PreToolUse. A missing row above is left missing rather than filled from memory.
 
 ## Appendix: installs run on this machine
 
@@ -287,5 +287,18 @@ The path route installed the same commit with `kirocrew app install .`, enabled,
 ### The checkout an install makes is shallow
 
 `kirocrew app install <url>` clones with a shallow history, so a belief recorded against that checkout read `UNVERIFIABLE`, with `"reason":"SHALLOW"` in its check detail, while the same claim against a full clone of the same commit read `VALID`. After `git fetch --unshallow` in the installed checkout, a fresh claim read `VALID`, and `recall_claims` served the earlier one as current `VALID` with the `UNVERIFIABLE` check left in history. A judge who points `repoPath` at the install's own checkout needs that fetch first; the README's Limits section says so.
+
+### The gate in a real chat, and when the hooks load
+
+A `kirocrew chat --headless` turn in the same isolated home was asked to replace `src/p.py` with the file write tool. The first attempt succeeded, because the gateway had started before the enable wrote `hooks.json`: a running gateway reads the hook store when it starts and does not reload it. After stopping and starting the gateway in that home, the same request was refused before the write ran:
+
+```text
+Tool: Write File
+input: {"path": "/private/tmp/gate-chat/repo/src/p.py", "text": "x"}
+
+Blocked: Write File: BLOCKED: no recall for src/p.py at 76b14f2 — call recall_claims first
+```
+
+The agent then called `@ossuary:ossuary/recall_claims` with `scope_paths` `["src/p.py"]`, and the repeated write landed. That is the whole loop: block, recall, retry, with the agent's own words in the turn naming the recall it had to run first. The lesson for an install is that the hooks load when the gateway starts, so the first enable needs one restart before the gate can fire; the README says so in step 2.
 
 
