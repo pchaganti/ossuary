@@ -284,8 +284,6 @@ The handler was fired with `tool_name: Write File` and a relative `tool_input.pa
 
 The path route installed the same commit with `kirocrew app install .`, enabled, indexed 1386 claims, and passed the same two checks with `0 problem(s)` and five PASS lines.
 
-A cold install at `9d78846`, after the doctor warning landed, recorded 1389 claims and `0 problem(s)`: the same index plus the three definitions the warning and its test add. The doctor also prints the new note when `hooks.json` postdates the running gateway, which is the state an enable leaves behind.
-
 ### The checkout an install makes is shallow
 
 `kirocrew app install <url>` clones with a shallow history, so a belief recorded against that checkout read `UNVERIFIABLE`, with `"reason":"SHALLOW"` in its check detail, while the same claim against a full clone of the same commit read `VALID`. After `git fetch --unshallow` in the installed checkout, a fresh claim read `VALID`, and `recall_claims` served the earlier one as current `VALID` with the `UNVERIFIABLE` check left in history. A judge who points `repoPath` at the install's own checkout needs that fetch first; the README's Limits section says so.

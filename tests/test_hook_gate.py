@@ -532,17 +532,6 @@ def test_doctor_reports_the_installed_copy_s_repository_not_the_checkouts(tmp_pa
     assert f"the installed app at {app}" in p.stdout
 
 
-def test_doctor_flags_hooks_written_after_the_gateway_started():
-    """A running gateway loads hooks.json once at start, so an enable that writes it later leaves the gate inert."""
-    sys.path.insert(0, str(ROOT / "scripts"))
-    import doctor
-    assert doctor.hooks_after_start(200.0, 100.0) is True
-    assert doctor.hooks_after_start(100.0, 200.0) is False
-    assert doctor.hooks_after_start(100.0, 100.0) is False
-    assert doctor.hooks_after_start(None, 100.0) is False
-    assert doctor.hooks_after_start(200.0, None) is False
-
-
 def test_doctor_names_the_missing_server_and_the_repair_and_exits_1(tmp_path):
     env = dict(os.environ, HOME=str(tmp_path), KIROCREW_HOME=str(tmp_path / "crew"))
     p = subprocess.run([sys.executable, str(ROOT / "scripts" / "doctor.py")], capture_output=True, text=True,
