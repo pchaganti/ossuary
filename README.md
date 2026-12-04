@@ -11,7 +11,7 @@ Each claim is anchored to the commit it was true at, and retired when the tree s
 
 [Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Limits](#limits)
 
-<a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-960.jpg" alt="The Docket after one commit: each retired claim reads SUPERSEDED beside the VALID claim that replaced it" width="860"></a>
+<a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-1153.png" alt="The Docket: one row per claim with its state, the file and span it is anchored to, and the time since its last check" width="860"></a>
 
 </div>
 
