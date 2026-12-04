@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as sdk from "@kirocrew/app-sdk";
 import { useAppApi, useAppInfo, useNavBadge, useTheme } from "@kirocrew/app-sdk";
 import { Btn, EmptyState, PageHeader, Skeleton } from "@kirocrew/app-sdk/ui";
-import { jsx, jsxs } from "react/jsx-runtime";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 // src/copy.ts
 var BANNER = "Cannot reach the Ossuary routes. Last known states are shown with their timestamps.";
+var EMPTY_DOCKET_HINT = "Just enabled? Restart the gateway so the two hooks load. Until they do, writes are not gated.";
 var EMPTY_GRAVEYARD = "Nothing has died here yet.";
 var EMPTY_GRAVEYARD_TIP = "Open the Docket in the side panel of a chat and choose Index repository. This page fills as the claims it writes are retired.";
 var REPO_LABEL = "Repository";
@@ -291,11 +292,17 @@ function Graveyard() {
 					/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" }),
 					/* @__PURE__ */ jsx(Skeleton, { className: "oss-skel" })
 				]
-			}) : loaded && !failed && !rows.length ? /* @__PURE__ */ jsx(EmptyState, {
+			}) : loaded && !failed && !rows.length ? /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(EmptyState, {
 				icon: null,
 				title: EMPTY_GRAVEYARD,
 				subtitle: EMPTY_GRAVEYARD_TIP
-			}) : /* @__PURE__ */ jsxs("div", {
+			}), /* @__PURE__ */ jsx("div", {
+				className: "oss-bar",
+				children: /* @__PURE__ */ jsx("span", {
+					className: "oss-grow oss-meta",
+					children: EMPTY_DOCKET_HINT
+				})
+			})] }) : /* @__PURE__ */ jsxs("div", {
 				className: "oss-page",
 				children: [overnight.length ? /* @__PURE__ */ jsxs("section", {
 					"aria-label": "Died overnight",

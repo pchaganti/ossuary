@@ -6,7 +6,7 @@ import { countReview, failingTest, getClaim, getGraveyard, getObituary, reason, 
 import { Chip } from './Chip'
 import { RepoPicker, rememberedRepo } from './RepoPicker'
 import { Banner, Styles, useRootClass } from './Surface'
-import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_GRAVEYARD, EMPTY_GRAVEYARD_TIP } from './copy'
+import { AUDIT_PROMPT, AUDITOR_AGENT, BANNER, EMPTY_DOCKET_HINT, EMPTY_GRAVEYARD, EMPTY_GRAVEYARD_TIP } from './copy'
 import { month, short } from './format'
 
 // The line under a dead belief: what replaced it, or what settled it, and the commit.
@@ -149,7 +149,12 @@ export default function Graveyard() {
           <Skeleton className="oss-skel" />
         </div>
       ) : loaded && !failed && !rows.length ? (
-        <EmptyState icon={null} title={EMPTY_GRAVEYARD} subtitle={EMPTY_GRAVEYARD_TIP} />
+        <>
+          <EmptyState icon={null} title={EMPTY_GRAVEYARD} subtitle={EMPTY_GRAVEYARD_TIP} />
+          <div className="oss-bar">
+            <span className="oss-grow oss-meta">{EMPTY_DOCKET_HINT}</span>
+          </div>
+        </>
       ) : (
         <div className="oss-page">
           {overnight.length ? (
