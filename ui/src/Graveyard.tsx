@@ -151,9 +151,7 @@ export default function Graveyard() {
       ) : loaded && !failed && !rows.length ? (
         <>
           <EmptyState icon={null} title={EMPTY_GRAVEYARD} subtitle={EMPTY_GRAVEYARD_TIP} />
-          <div className="oss-bar">
-            <span className="oss-grow oss-meta">{EMPTY_DOCKET_HINT}</span>
-          </div>
+          <div className="oss-empty-note oss-meta">{EMPTY_DOCKET_HINT}</div>
         </>
       ) : (
         <div className="oss-page">

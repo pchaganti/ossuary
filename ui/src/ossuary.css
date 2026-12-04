@@ -128,6 +128,13 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* The empty Graveyard is a centered block, so its note centers under that block instead of starting at the gutter. */
+.oss-empty-note {
+  margin: 12px auto 0;
+  max-width: 520px;
+  padding: 0 var(--oss-gutter);
+  text-align: center;
+}
 .oss-repo {
   display: inline-flex;
   align-items: center;
