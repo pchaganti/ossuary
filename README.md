@@ -9,7 +9,7 @@
 An append-only claim ledger, installed as a Kiro Crew app.<br>
 Each claim is anchored to the commit it was true at, and retired when the tree stops agreeing.
 
-[Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Limits](#limits)
+[Landing page](https://pchaganti.github.io/ossuary/) · [Watch the 69-second demo](https://pchaganti.github.io/ossuary/#demo) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Limits](#limits)
 
 <a href="https://pchaganti.github.io/ossuary/#demo"><img src="assets/ossuary-docket-1153.png" alt="The Docket: one row per claim with its state, the file and span it is anchored to, and the time since its last check" width="860"></a>
 
