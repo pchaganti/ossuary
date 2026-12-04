@@ -318,4 +318,56 @@ Blocked: Write File: BLOCKED: no recall for src/q.py at 60106ba — call recall_
 
 and `@ossuary:ossuary/recall_claims` released the retry. That turn ran headless against the app's gateway rather than through its window, so the panel and the approval card remain unrecorded.
 
+### December 4: the dependency commit, in a fresh Crew home
+
+`requirements-dev.txt` was added in `d9c9ae5`, so this run repeats the URL install and adds the suite. Same isolation: one temp directory as `HOME` and `KIROCREW_HOME`, a gateway on a spare port, no credentials for the repository.
+
+```text
+Cloning https://github.com/pchaganti/ossuary.git with your git credentials...
+Cloning into '/private/tmp/judge2-home/.kiro/crew/app-git-checkouts/ossuary-knlahgks'...
+… applying install for /private/tmp/judge2-home/.kiro/crew/app-git-checkouts/ossuary-knlahgks through the running gateway (may take up to 5 minutes)
+   Fetched ossuary at d9c9ae57e6e2 into /private/tmp/judge2-home/.kiro/crew/app-git-checkouts/ossuary-knlahgks
+✅ installed ossuary v1.0.0
+   Decided by the running gateway, Kiro Crew 0.14.0.
+
+$ kirocrew app enable ossuary
+… applying enable for ossuary through the running gateway (may take up to 5 minutes)
+✅ enabled ossuary
+   Agents registered: 3
+   Skills registered: 1
+```
+
+The `ossuary:ossuary` entry was absent from `~/.kiro/agents/kirocrew.json` after the install and present after the enable, which is the evidence for the README's "registered at enable". `repoPath` was set to a full clone of the same commit, and the index route read:
+
+```text
+{"head": "d9c9ae57e6e20da8a9dcf1e290b753cc08df7a67", "files": 102, "existing": 0, "ambiguous": 187, "contained": 48, "cited": 55, "recorded": 1387}
+```
+
+`scripts/doctor.py` from that clone, its last lines:
+
+```text
+ok    ledger at /tmp/judge2-home/.kiro/crew/apps/ossuary/data/ledger/ossuary.db (the installed app at /tmp/judge2-home/.kiro/crew/apps/ossuary) holds 1387 claim(s) for repoPath '/tmp/ossuary-judge2'
+ok    installed tree /tmp/judge2-home/.kiro/crew/apps/ossuary matches its source /private/tmp/judge2-home/.kiro/crew/app-git-checkouts/ossuary-knlahgks at d9c9ae5: 167 files, same bytes
+note  gateway running, pid 71136
+ok    0 problem(s)
+```
+
+`scripts/verify_mcp_registration.py` answered five PASS lines, including `tools/list returned get_obligations, recall_claims, record_claim, supersede_claim, validate_claim`.
+
+The suite, in a venv built from `requirements-dev.txt` and nothing else, on the same clone:
+
+```text
+786 passed in 164.19s (0:02:44)
+```
+
+The gate through the installed hook entry, with a belief over `backend/routes.py` at `d9c9ae5`: all six write tool names exited 2 with
+
+```text
+BLOCKED: no recall for backend/routes.py at d9c9ae5 — call recall_claims first
+```
+
+and so did an absolute path. A path whose claims came only from the index passed, and after a `recall_claims` issued the ticket the same event exited 0.
+
+The docs-only commit `09fc729` came after this run and changes no install output.
+
 
