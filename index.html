@@ -351,6 +351,15 @@ footer{padding:36px 0 48px;color:var(--dim);font-size:13px}
   var player = document.querySelector("[data-demo-player]");
   if (!player) return;
   var video = player.querySelector("video");
+  // The demo carries its own caption cards, so the VTT track is available in the
+  // controls but off by default. Safari can auto-show a captions track, and a
+  // browser preference can too, so the mode is set explicitly rather than
+  // relying on the track element's missing `default` attribute.
+  var captionsOff = function () {
+    for (var i = 0; i < video.textTracks.length; i++) video.textTracks[i].mode = "disabled";
+  };
+  captionsOff();
+  video.addEventListener("loadedmetadata", captionsOff);
   var start = function () {
     player.classList.add("playing");
     video.focus();
