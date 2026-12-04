@@ -47,7 +47,7 @@ Recall returns every claim with its state. Colour is a second channel; the word 
 
 - **An index that runs itself.** `backend/indexer.py` reads tracked Python, JavaScript/TypeScript and Go, skips `dist/`, and writes one claim per definition, anchored to the file's blob and the symbol's span. It skips duplicate names, represents a class by its methods, and cites a definition to a test when exactly one test calls it.
 - **A Stop hook that keeps the index current.** It rechecks the claims anchored in files the new commit changed, and supersedes each `STALE` index claim with what the file says now. A definition it cannot locate stays `UNVERIFIABLE`.
-- **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path that an agent-recorded claim anchors, when the host supplies the path and no fresh recall covers it. A path with no belief passes, and an index claim never gates one.
+- **A gate before the edit, over beliefs only.** A `PreToolUse` hook blocks a write to a path that an agent-recorded claim anchors, when the host supplies the path and no fresh recall covers it. It reads `Write File`, `write`, `fs_write`, `str_replace`, `Append to File` and `fs_append` as writes. A path with no belief passes, and an index claim never gates one.
 - **A nightly sweep.** A script with no model revalidates every live claim at 02:00 Pacific and writes an obituary of what died overnight. Validity is computed at read, so the sweep is a convenience rather than the guarantee.
 - **Five tools over MCP:** `record_claim`, `recall_claims`, `validate_claim`, `supersede_claim`, `get_obligations`. Each takes an optional `repo` path.
 
