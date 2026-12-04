@@ -195,6 +195,7 @@ Force each state, then check the words and the action set. Every row is a check 
 | Long list | Seed 30 claims | 25 rendered, newest check first, no pagination control |
 | Graveyard empty | Empty database | "Nothing has died here yet." and the same dim restart line under it |
 | Graveyard empty, high contrast | Empty repository, then `prefers-contrast: more` in both engines and `forced_colors: active` in Chromium | The restart line stays centered under the tip and readable, and neither the page nor `.oss-root` overflows |
+| Graveyard, long repository | 320px viewport with a repository name near the picker's 240px cap | The picker holds the full name, the two buttons wrap under it, and the page, `.oss-root` and `.oss-bar` do not overflow |
 | Graveyard error | Make the route fail | Same banner pattern, timestamps kept |
 
 ## D. Surfaces
