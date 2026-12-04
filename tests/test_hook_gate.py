@@ -100,7 +100,7 @@ def test_a_ticket_from_an_old_head_blocks_after_a_commit(app):
     assert run(root, "pre-tool-use", write_event(P))[0] == 2
 
 
-@pytest.mark.parametrize("tool", ["write", "fs_write", "str_replace", "Write File"])
+@pytest.mark.parametrize("tool", ["write", "fs_write", "str_replace", "Write File", "Append to File", "fs_append"])
 def test_every_write_title_is_gated(app, tool):
     h, root, _, conn = app
     record(h, conn)

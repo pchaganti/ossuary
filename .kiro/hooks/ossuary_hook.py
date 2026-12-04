@@ -36,7 +36,7 @@ WORK_BUDGET_S = 8.0
 BLOCK, ALLOW = 2, 0
 # The write tools, by every name they arrive under. The Hooks-page matcher is fnmatch, so the stored row matches
 # `*` and this set decides; the live dashboard write arrived as "Write File".
-WRITE_TOOLS = {"write", "fs_write", "str_replace", "Write File"}
+WRITE_TOOLS = {"write", "fs_write", "str_replace", "Write File", "Append to File", "fs_append"}
 
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
