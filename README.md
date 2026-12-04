@@ -138,6 +138,8 @@ python3 scripts/verify_mcp_registration.py
 
 Run the properties with `.venv/bin/python -m pytest tests/properties -q`. Each negative control must make one property fail: `--negative-control validate-valid` fails property 7, and `--negative-control recall-flat` fails property 6.
 
+The suite's only dependencies are `pytest` and `hypothesis`. From the checkout: `python3 -m venv .venv`, then `.venv/bin/python -m pip install -r requirements-dev.txt`, then `.venv/bin/python -m pytest -q`.
+
 ## License
 
 Apache-2.0, see [`LICENSE`](LICENSE).

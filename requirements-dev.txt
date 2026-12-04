@@ -1,0 +1,4 @@
+# Test dependencies for a checkout of Ossuary. The app itself has none: it runs
+# on the gateway's interpreter and installs nothing at enable.
+pytest==9.2.0
+hypothesis==6.170.17
