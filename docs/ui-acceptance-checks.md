@@ -186,14 +186,14 @@ Force each state, then check the words and the action set. Every row is a check 
 
 | State | Recipe | PASS |
 | --- | --- | --- |
-| Empty docket | Point the engine at an empty database (the path variable from spec 1) and open the panel | The exact empty sentence from spec §3, no zero-count header, no spinner |
+| Empty docket | Point the engine at an empty database (the path variable from spec 1) and open the panel | The exact empty sentence from spec §3, the dim restart line under it, no zero-count header, no spinner |
 | Loading | Open the panel against a store with three or more claims | Three 44px skeletons, no spinner |
 | Gateway unreachable | Make the route fail, reopen the panel | Banner naming the route, the last states with timestamps, a retry button that works after restart |
 | Never checked | Seed a claim row directly, or import one, so no check exists; `record_claim` now checks at write | "Recorded at `<sha>`, no check yet. The next read checks it." |
 | Unresolvable | In a scratch clone, record a claim, rewind the clone, prune, then check | One blob card, the "Anchor missing at `<sha>`" line, `UNVERIFIABLE`, never `VALID` |
 | Re-check running | Re-check a claim whose test takes a few seconds | Button reads "Checking…" with the job id, row keeps its old state, no optimistic flip |
 | Long list | Seed 30 claims | 25 rendered, newest check first, no pagination control |
-| Graveyard empty | Empty database | "Nothing has died here yet." |
+| Graveyard empty | Empty database | "Nothing has died here yet." and the same dim restart line under it |
 | Graveyard error | Make the route fail | Same banner pattern, timestamps kept |
 
 ## D. Surfaces
