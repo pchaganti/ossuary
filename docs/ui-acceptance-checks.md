@@ -194,6 +194,7 @@ Force each state, then check the words and the action set. Every row is a check 
 | Re-check running | Re-check a claim whose test takes a few seconds | Button reads "Checking…" with the job id, row keeps its old state, no optimistic flip |
 | Long list | Seed 30 claims | 25 rendered, newest check first, no pagination control |
 | Graveyard empty | Empty database | "Nothing has died here yet." and the same dim restart line under it |
+| Graveyard empty, high contrast | Empty repository, then `prefers-contrast: more` in both engines and `forced_colors: active` in Chromium | The restart line stays centered under the tip and readable, and neither the page nor `.oss-root` overflows |
 | Graveyard error | Make the route fail | Same banner pattern, timestamps kept |
 
 ## D. Surfaces
