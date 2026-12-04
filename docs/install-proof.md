@@ -65,6 +65,15 @@ Paste the `ossuary:ossuary` registration read-back and one real call from a new 
 <recall_claims response for one known claim>
 ```
 
+## The suite
+
+The tests need two packages and nothing else: `pytest` and `hypothesis`, both declared in `requirements-dev.txt`. From a clone, create a venv, install them there, and run the suite; paste the commands and the result line. A fresh clone collects 786 tests, because the 33 tests in the ignored video-production files never ship.
+
+```text
+<python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-dev.txt>
+<.venv/bin/python -m pytest -q output: 786 passed in ...>
+```
+
 ## The gate
 
 Paste the exact refusal. The path and commit vary; the prefix and the instruction do not. The app separates them with an em dash, which this page's style forbids, so the template above shows a hyphen.
